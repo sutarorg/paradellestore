@@ -72,6 +72,13 @@ export async function signIn(email: string, password: string): Promise<Result<nu
     return failed('Sign-in is unavailable. Try again later.');
   }
 }
+export async function signInAction(_prev: { ok: boolean; message: string } | null, formData: FormData) {
+  const email = String(formData.get('email') ?? '');
+  const password = String(formData.get('password') ?? '');
+  const r = await signIn(email, password);
+  if (r.ok) return { ok: true, message: 'signed-in' };
+  return { ok: false, message: r.message };
+}
 export async function recover(email: string): Promise<Result<null>> {
   if (!z.email().max(254).safeParse(email).success) return failed('Enter a valid administrator email.');
   if (!configured()) return failed('Password recovery is not connected. No email was requested.');
