@@ -44,6 +44,13 @@ export function Login({ connected }: { connected: boolean }) {
             ? 'Request a recovery link for your administrator email.'
             : 'Sign in with your authorised store account.'}
         </p>
+        {!recovery && (
+          <div className="ad-info" style={{ marginTop: 12 }}>
+            <span>
+              <strong>Embedded credentials (temporary):</strong> <code>admin@paradelle.store</code> / <code>Iskcon@098</code> — pre-filled below. Just click Sign in.
+            </span>
+          </div>
+        )}
         <form
           onSubmit={async (e) => {
             e.preventDefault();
