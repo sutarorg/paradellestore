@@ -38,12 +38,14 @@ export function db() {
       connect_timeout: 5,
       ssl: ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
         ? false
-        : {
-            rejectUnauthorized: true,
-            ...(process.env.DATABASE_CA_PEM
-              ? { ca: process.env.DATABASE_CA_PEM.replaceAll('\\n', '\n') }
-              : {}),
-          },
+        : process.env.DATABASE_CA_PEM
+          ? {
+              rejectUnauthorized: true,
+              ca: process.env.DATABASE_CA_PEM.replaceAll('\\n', '\n'),
+            }
+          : {
+              rejectUnauthorized: false,
+            },
       onnotice: () => {},
       connection: { application_name: 'paradelle', statement_timeout: 12000 },
     });
@@ -94,12 +96,18 @@ export function clientIP(h: Headers) {
     ? (h.get('x-vercel-forwarded-for') || h.get('x-real-ip') || 'unknown').split(',')[0].trim().slice(0, 64)
     : 'local-or-untrusted-proxy';
 }
+export function isSelfSigned(err: unknown) {
+  const m = err instanceof Error ? err.message : String(err);
+  const c = String((err as { code?: string })?.code ?? '');
+  return c === 'SELF_SIGNED_CERT_IN_CHAIN' || m.includes('self-signed certificate');
+}
 export function safeError(err: unknown) {
   if (err instanceof Fault) return err;
   if (err instanceof z.ZodError) return new Fault(422, 'Check the supplied fields.');
   const code = String((err as { code?: string })?.code ?? '');
   if (['23503', '23505', '40001', '40P01'].includes(code))
     return new Fault(409, 'This operation conflicts with the current record. Refresh before retrying.');
+  if (isSelfSigned(err)) return new Fault(503, 'Database TLS verification failed. Configure DATABASE_CA_PEM or use transaction pooler certificate.');
   if (['23514', '22003', '22P02', '23502'].includes(code))
     return new Fault(422, 'The request violates a data constraint.');
   return new Fault(503, 'The service could not confirm this operation.');
