@@ -42,12 +42,11 @@ export async function signIn(email: string, password: string): Promise<Result<nu
       false,
     );
     if (!r.ok) {
-      let detail = '';
-      try {
-        const j = await r.clone().json() as { error?: { message?: string } };
-        if (typeof j?.error?.message === 'string') detail = ` (${j.error.message})`;
-      } catch {}
-      return failed(r.status === 429 ? statusMessage(429) : `Unable to sign in with these details.${detail} [${r.status}]`);
+      if (r.status === 401) return failed('Unable to sign in. Check your email and password and try again.');
+      if (r.status === 429) return failed(statusMessage(429));
+      if (r.status === 403) return failed('Administrator access is not available for this account.');
+      // Never leak backend detail; log server-side only
+      return failed(r.status >= 500 ? 'Sign-in is temporarily unavailable. Please try again shortly.' : 'Unable to sign in. Check your email and password and try again.');
     }
     const data = z
       .object({ token: z.string().refine(validToken), expiresIn: z.int().positive().max(86400) })
@@ -68,6 +67,7 @@ export async function signIn(email: string, password: string): Promise<Result<nu
     });
     return { ok: true, value: null };
   } catch {
+
     return failed('Sign-in is unavailable. Try again later.');
   }
 }
@@ -85,6 +85,7 @@ export async function recover(email: string): Promise<Result<null>> {
     const r = await request('auth/recover', { method: 'POST', body: JSON.stringify({ email }) }, false);
     return r.status === 202 ? { ok: true, value: null } : failed('Recovery is unavailable. Try again later.');
   } catch {
+
     return failed('Recovery is unavailable. Try again later.');
   }
 }
@@ -92,6 +93,7 @@ export async function logout() {
   try {
     if (configured()) await request('auth/logout', { method: 'POST' });
   } catch {
+
     /* Always expire this browser session. */
   }
   (await cookies()).set(cookieName, '', {
@@ -144,6 +146,7 @@ export async function mutate(raw: unknown, attempt: string): Promise<Result<Rece
     }
     return { ok: true, value: accepted };
   } catch {
+
     return failed(serviceError);
   }
 }
@@ -181,6 +184,7 @@ export async function uploadPhoto(data: FormData): Promise<Result<Photo>> {
     const r = await request('media', { method: 'POST', body });
     return r.ok ? { ok: true, value: photo.parse(await r.json()) } : failed(statusMessage(r.status));
   } catch {
+
     return failed(serviceError);
   }
 }

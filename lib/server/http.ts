@@ -36,6 +36,7 @@ export const guestCookie = 'paradelle_guest',
 export const cookieAttrs = (days: number) =>
   `Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${days * 86400}`;
 export const privateHeaders = {
+
   'cache-control': 'private, no-store',
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
