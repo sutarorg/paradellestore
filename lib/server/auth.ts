@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { viewerSchema, type Scope, type Viewer } from '../admin/models';
-import { Fault, need, secret, hash, tx, limit, audit, type Tx } from './base';
+import { Fault, need, secret, hash, tx, limit, audit, safeError, type Tx } from './base';
 /* Supabase prod CA (2021) lives in lib/server/base.ts for postgres; Supabase API uses public CAs. */
 
 
@@ -64,7 +64,7 @@ export async function login(input: unknown, ip: string) {
       });
     } catch {}
     if (e instanceof Fault) throw e;
-    throw new Fault(503, `Login failed: ${msg.slice(0, 300)}${code ? ` [${code}]` : ''}`);
+    throw safeError(e);
   }
 }
 
