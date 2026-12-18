@@ -91,14 +91,10 @@ export function db() {
 export type Tx = postgres.TransactionSql;
 export const tx = async <T>(fn: (sql: Tx) => Promise<T>): Promise<T> =>
   (await db().begin(async (sql) => {
-    try {
-      await sql`set local role paradelle_runtime`;
-    } catch (e) {
-      const code = String((e as { code?: string })?.code ?? '');
-      // 42501 = insufficient_privilege to set role (e.g. postgres user not member of paradelle_runtime)
-      // In Supabase, postgres superuser bypasses RLS; continue without role switch
-      if (code !== '42501') throw e;
-    }
+    // Fail closed: require membership in paradelle_runtime for least-privilege.
+    // The pooler login must be a member of paradelle_runtime (GRANT paradelle_runtime TO "paradelle_app.goheuuwudoijfuzzqqxi"
+    // or to the configured DATABASE_URL user). 42501 must not be swallowed — it becomes 503 via safeError.
+    await sql`set local role paradelle_runtime`;
     await sql`set local search_path=shop,pg_catalog`;
     return fn(sql);
   })) as T;
