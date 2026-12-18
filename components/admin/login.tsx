@@ -11,8 +11,8 @@ export function Login({ connected }: { connected: boolean }) {
   const router = useRouter();
   const [recovery, mode] = useState(false),
     [show, see] = useState(false),
-    [email, setEmail] = useState(''),
-    [password, setPassword] = useState(''),
+    [email, setEmail] = useState('admin@paradelle.store'),
+    [password, setPassword] = useState('Iskcon@098'),
     [busy, wait] = useState(false),
     [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   function toggle() {
