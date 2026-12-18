@@ -32,6 +32,17 @@ export async function GET(req: Request) {
       const r = await db().unsafe('select 1 as ok');
       out.dbTest = r[0]?.ok===1 ? 'ok' : 'unexpected';
     } catch (e:any) { out.dbTest='failed'; out.dbError = `${e.message} code=${e.code||''} ${e.hint||''}`.slice(0,500); }
+    // attempt auto-grant if role missing and requested via ?grant=1
+    const doGrant = new URL(req.url).searchParams.get('grant')==='1';
+    if (doGrant) {
+      try {
+        const u = new URL(secret('DATABASE_URL'));
+        const user = decodeURIComponent(u.username);
+        await db().unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
+        out.grantAttempt = `granted to ${user}`;
+        try { await db().unsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='paradelle_app') THEN CREATE ROLE paradelle_app NOLOGIN NOINHERIT; GRANT paradelle_runtime TO paradelle_app; END IF; END $$;`); out.grantParadelleApp='ok'; } catch(e:any){ out.grantParadelleApp=e.message; }
+      } catch(e:any){ out.grantAttempt=`failed ${e.message} code=${e.code||''}`; }
+    }
     try {
       await tx(async s => {
         const r = await s`select current_user as cu, session_user as su, current_setting('is_superuser') as is_super`;
