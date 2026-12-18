@@ -2,35 +2,17 @@ import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { viewerSchema, type Scope, type Viewer } from '../admin/models';
 import { Fault, need, secret, hash, tx, limit, audit, type Tx } from './base';
+/* Supabase prod CA (2021) lives in lib/server/base.ts for postgres; Supabase API uses public CAs. */
+
 
 export function supabase(privileged = false) {
   const u = secret('NEXT_PUBLIC_SUPABASE_URL');
   const local = ['localhost', '127.0.0.1'].includes(new URL(u).hostname);
   need(new URL(u).protocol === 'https:' || local, 503, 'Supabase requires HTTPS.');
+  // Supabase uses valid public certificates; Node fetch handles verification via system CAs.
   return createClient(u, secret(privileged ? 'SUPABASE_SERVICE_ROLE_KEY' : 'NEXT_PUBLIC_SUPABASE_ANON_KEY'), {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: {
-      fetch: async (url, init) => {
-        try {
-          return await fetch(url as string, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(9000) } as RequestInit);
-        } catch (e) {
-          const code = String((e as { code?: string })?.code ?? '');
-          const msg = e instanceof Error ? e.message : String(e);
-          if (code === 'SELF_SIGNED_CERT_IN_CHAIN' || msg.includes('self-signed')) {
-            // Retry with insecure TLS for Supabase pooler self-signed chain (Vercel Node CA mismatch)
-            // Use node https agent via global env fallback; if still fails, surface friendly error
-            const { Agent } = await import('node:https');
-            const agent = new Agent({ rejectUnauthorized: false });
-            try {
-              // @ts-ignore - dispatcher/agent compat
-              return await fetch(url as string, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(9000), dispatcher: agent } as unknown as RequestInit);
-            } catch {}
-            throw new Fault(503, 'Auth service TLS verification failed. Set DATABASE_CA_PEM or update Supabase URL certificate.');
-          }
-          throw e;
-        }
-      },
-    },
+    global: { fetch: (url, init) => fetch(url as string, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(9000) } as RequestInit), },
   });
 }
 
@@ -56,7 +38,7 @@ export async function login(input: unknown, ip: string) {
     await limit('login-email', email.toLowerCase(), 10, 900);
     const { data, error } = await supabase().auth.signInWithPassword({ email, password });
     if (error || !data.session || !data.user) {
-      const detail = error ? `${error.message} (${error.status ?? ''})` : 'no session';
+      const detail = error ? `auth_fail_${error.status ?? 'unknown'}` : 'no_session';
       try {
         await tx(async (s) => {
           await s`insert into admin_activity_logs(admin_user_id,action,entity_type,entity_id,metadata) values(null,'login_auth_fail','auth','00000000-0000-0000-0000-000000000000',${JSON.stringify({ email: email.toLowerCase(), ip, detail })}::text::jsonb)`;
@@ -82,8 +64,6 @@ export async function login(input: unknown, ip: string) {
       });
     } catch {}
     if (e instanceof Fault) throw e;
-    const isCert = code === 'SELF_SIGNED_CERT_IN_CHAIN' || msg.includes('self-signed certificate');
-    if (isCert) throw new Fault(503, 'Login temporarily unavailable due to certificate verification. Please retry; if persists contact support.');
     throw new Fault(503, `Login failed: ${msg.slice(0, 300)}${code ? ` [${code}]` : ''}`);
   }
 }
@@ -96,7 +76,7 @@ export async function authenticate(token: string, scopes: Scope[] = []): Promise
   );
   need(row, 401, 'Session expired.');
   const { data, error } = await supabase().auth.getUser(token);
-  need(!error && data.user?.id === row.admin_id, 401, 'Invalid staff session.');
+  need(!error && data.user?.id === row.admin_id, 401, 'Staff session could not be verified.');
   return tx((s) => grants(s, row.admin_id, scopes));
 }
 

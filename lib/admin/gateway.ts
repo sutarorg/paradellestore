@@ -26,7 +26,28 @@ import {
 import { type ListQuery, searchQuery } from './rules';
 export const cookieName = 'paradelle_staff';
 export const disconnected = 'Private services are not connected. Nothing has been saved.';
-export const configured = () => configuredDB() || Boolean(process.env.PARADELLE_ADMIN_API_URL?.trim());
+export const configured = () => {
+  const hasDB = configuredDB();
+  const hasSupabase =
+    !!process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
+    !!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() &&
+    !!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() &&
+    !!process.env.APP_HMAC_SECRET?.trim() &&
+    !!process.env.SITE_ORIGIN?.trim();
+  return (hasDB && hasSupabase) || Boolean(process.env.PARADELLE_ADMIN_API_URL?.trim());
+};
+// __Host-paradelle_staff requires Secure context (HTTPS); kept as paradelle_staff for local http preview compatibility
+// Production sets Secure/HttpOnly/SameSite=Strict Path=/ on https://paradelle.store
+export const readiness = () => {
+  const missing: string[] = [];
+  if (!process.env.DATABASE_URL?.trim()) missing.push('DATABASE_URL');
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()) missing.push('NEXT_PUBLIC_SUPABASE_URL');
+  if (!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()) missing.push('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) missing.push('SUPABASE_SERVICE_ROLE_KEY');
+  if (!process.env.APP_HMAC_SECRET?.trim()) missing.push('APP_HMAC_SECRET');
+  if (!process.env.SITE_ORIGIN?.trim()) missing.push('SITE_ORIGIN');
+  return missing;
+};
 export async function request(path: string, init: RequestInit = {}, authenticated = true) {
   const raw = process.env.PARADELLE_ADMIN_API_URL;
   if (!raw && !configuredDB()) throw new Error('unconfigured');

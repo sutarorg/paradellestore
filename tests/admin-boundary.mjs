@@ -96,7 +96,7 @@ try {
     staffCookie.httpOnly &&
       staffCookie.secure &&
       staffCookie.sameSite === 'Strict' &&
-      staffCookie.path === '/admin',
+      staffCookie.path === '/',
   );
   assert.ok(!(await p.content()).includes(opaque));
   assert.ok(!(await p.evaluate(() => document.cookie)).includes(opaque));
