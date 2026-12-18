@@ -17,9 +17,11 @@ export async function POST(req: Request){
   try {
     const u = new URL(process.env.DATABASE_URL||'');
     const user = decodeURIComponent(u.username);
+    let curUser = user;
+    try { const cu = await db().unsafe(`select current_user as cu`); curUser = (cu as any)[0]?.cu || user; } catch {}
     // Try via current pooler connection first
     try {
-      await db().unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
+      await db().unsafe(`GRANT "paradelle_runtime" TO "${curUser.replaceAll('"','""')}"`);
     } catch(e:any){
       // Fallback: try direct postgres superuser host (Supabase direct DB) with same password
       try {
@@ -30,7 +32,7 @@ export async function POST(req: Request){
         const postgres = (await import('postgres')).default;
         // Need CA? Supabase direct uses public CA, no custom needed
         const direct = postgres(directUrl, { ssl:{ rejectUnauthorized:false }, max:1, connect_timeout:8 });
-        await direct.unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
+        await direct.unsafe(`GRANT "paradelle_runtime" TO "${curUser.replaceAll('"','""')}"`);
         await direct.end({timeout:1});
       } catch(inner:any){
         throw e;
