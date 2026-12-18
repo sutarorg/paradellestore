@@ -1,7 +1,15 @@
 import type { NextConfig } from 'next';
 
 const host = process.env.PRODUCT_IMAGE_HOST;
+const r2Public = process.env.R2_PUBLIC_DOMAIN;
+const r2Account = process.env.R2_ACCOUNT_ID;
+const r2Host = r2Account ? `${r2Account}.r2.cloudflarestorage.com` : undefined;
 const previewHost = process.env.E2B_SANDBOX_ID ? `3000-${process.env.E2B_SANDBOX_ID}.e2b.app` : undefined;
+const remotePatterns = [
+  ...(host ? [{ protocol: 'https' as const, hostname: host, pathname: '/**' }] : []),
+  ...(r2Public ? [{ protocol: 'https' as const, hostname: r2Public, pathname: '/**' }] : []),
+  ...(r2Host ? [{ protocol: 'https' as const, hostname: r2Host, pathname: '/**' }] : []),
+];
 const config: NextConfig = {
   allowedDevOrigins: ['*.e2b.app'],
   devIndicators: false,
@@ -11,7 +19,7 @@ const config: NextConfig = {
     serverActions: { bodySizeLimit: '6mb', allowedOrigins: previewHost ? [previewHost] : [] },
   },
   images: {
-    remotePatterns: host ? [{ protocol: 'https', hostname: host, pathname: '/**' }] : [],
+    remotePatterns,
     deviceSizes: [360, 430, 640, 768, 1024, 1280, 1536, 1920],
     imageSizes: [64, 96, 128, 192, 256, 384],
     formats: ['image/webp'],

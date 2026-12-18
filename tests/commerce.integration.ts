@@ -13,14 +13,14 @@ import {
   blankDraft,
   dashboard,
   analytics,
-  jobDetail,
+
   paged,
   orderRow,
   productRow,
   stockRow,
   customerRow,
   reviewRow,
-  jobRow,
+
   orderDetail,
   type Viewer,
 } from '../lib/admin/models';
@@ -39,7 +39,6 @@ import { readStudio } from '../lib/server/studio';
 import { runOne } from '../lib/server/worker';
 import { dispatch } from '../lib/server/http';
 import { grants } from '../lib/server/auth';
-import { grounded } from '../lib/server/imports';
 const port = () =>
   new Promise<number>((resolve) => {
     const server = net.createServer();
@@ -84,8 +83,6 @@ test('Isolated merchant service · PostgreSQL transactions, access and provider 
       RAZORPAY_WEBHOOK_SECRET: fresh(),
       APP_HMAC_SECRET: fresh(),
       CHECKOUT_ENABLED: 'true',
-      FAL_KEY: 'isolated',
-      FAL_DAILY_SUBMISSION_LIMIT: '12',
     });
     const viewer: Viewer = {
         id: randomUUID(),

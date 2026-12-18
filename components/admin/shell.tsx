@@ -6,7 +6,6 @@ import {
   LayoutDashboard,
   ShoppingBag,
   Boxes,
-  ScanLine,
   ReceiptText,
   Users,
   MessageSquareText,
@@ -41,7 +40,6 @@ const groups = [
     title: 'Catalogue',
     items: [
       { to: '/admin/products', label: 'Products', icon: ShoppingBag },
-      { to: '/admin/importer', label: 'Import studio', icon: ScanLine },
       { to: '/admin/inventory', label: 'Inventory', icon: Boxes },
     ],
   },

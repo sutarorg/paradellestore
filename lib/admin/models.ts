@@ -338,81 +338,6 @@ export const reviewRow = z
           : !r.body && r.rating === null && r.status !== 'published'),
   );
 export type Review = z.infer<typeof reviewRow>;
-export const fact = z.object({
-  field: required,
-  value: text,
-  verified: z.boolean(),
-  origin: z.enum(['source', 'manual']),
-});
-export type Fact = z.infer<typeof fact>;
-export const slots = [
-  'Main product view',
-  'Lifestyle view',
-  'Alternative pose',
-  'Fabric / detail view',
-  'Additional presentation',
-] as const;
-export const jobState = z.enum([
-  'not-started',
-  'queued',
-  'running',
-  'ready',
-  'failed',
-  'restricted',
-  'cancelled',
-]);
-export type JobState = z.infer<typeof jobState>;
-export const slotSchema = z.object({
-  slot: z.int().min(0).max(4),
-  status: jobState,
-  photo: photo.nullable(),
-  approved: z.boolean(),
-  error: text,
-});
-export const feedReview = z
-  .object({
-    id: key,
-    body: text,
-    rating: z.int().min(1).max(5).nullable(),
-    source: required,
-    permission: z.enum(['pending', 'granted', 'denied']),
-    approved: z.boolean(),
-  })
-  .refine(
-    (r) =>
-      r.permission === 'granted' ? Boolean(r.body && r.rating) : !r.body && r.rating === null && !r.approved,
-    'Uncleared source text, rating and approval must be omitted',
-  );
-export type FeedReview = z.infer<typeof feedReview>;
-export const stages = z.object({
-  extraction: jobState,
-  content: jobState,
-  images: jobState,
-  reviews: jobState,
-  approval: z.enum(['pending', 'approved', 'published', 'cancelled']),
-});
-export const jobRow = z.object({
-  ...base,
-  sourceUrl: short,
-  title: short,
-  stages,
-  updatedAt: date,
-  error: text,
-});
-export type JobRow = z.infer<typeof jobRow>;
-export const jobDetail = jobRow.extend({
-  facts: z.array(fact).max(50),
-  references: z.array(photo).max(20),
-  suggestion: draftSchema.nullable(),
-  draft: draftSchema.nullable(),
-  images: z
-    .array(slotSchema)
-    .max(5)
-    .refine((a) => new Set(a.map((s) => s.slot)).size === a.length),
-  reviews: z.array(feedReview).max(10),
-  rightsConfirmed: z.boolean(),
-});
-export type Job = z.infer<typeof jobDetail>;
 export const saleDay = z.object({ day: z.iso.date(), salesPaise: amt });
 export type SaleDay = z.infer<typeof saleDay>;
 export const summary = z.object({
@@ -421,7 +346,6 @@ export const summary = z.object({
   pendingOrders: amt,
   publishedProducts: amt,
   lowStockProducts: amt,
-  importsPending: amt,
 });
 export type Summary = z.infer<typeof summary>;
 export const dashboard = z.object({

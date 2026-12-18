@@ -3,7 +3,6 @@ import { command, checkCommand, queued, scopes, receipt, type Command } from '..
 import { settings, type Viewer, type Scope, type Draft } from '../admin/models';
 import { grants } from './auth';
 import { locked, getDraft, saveProduct, adjust } from './catalogue';
-import { importCommand } from './imports';
 import { refreshRefundState } from './checkout';
 import { tx, first, need, secret, hash, json, audit, uid } from './base';
 export async function execute(v: Viewer, raw: unknown, key: string) {
@@ -11,7 +10,7 @@ export async function execute(v: Viewer, raw: unknown, key: string) {
   uid(key);
   const perms: Scope[] = [scopes[c.op.split('.')[0]]];
   if (perms[0] === 'orders') perms.push('pii');
-  if (c.op === 'import.finish') perms.push('catalogue');
+
   const problems = checkCommand(c);
   need(!problems.length, 422, problems.join(' '));
   return tx(async (s) => {
@@ -25,14 +24,6 @@ export async function execute(v: Viewer, raw: unknown, key: string) {
     }
     let result: { id: string; revision: number; productId?: string } = { id: v.id, revision: 0 };
     let detail = '';
-    if (c.op.startsWith('import.')) {
-      const r = await importCommand(s, v, c as Extract<Command, { op: `import.${string}` }>);
-      result = {
-        id: r.id,
-        revision: r.revision,
-        ...(c.op === 'import.finish' ? { productId: r.product_id } : {}),
-      };
-    } else
       switch (c.op) {
         case 'product.save': {
           const r = await saveProduct(s, v, c.draft, c.ref, c.intent === 'draft' ? 'draft' : 'published');
@@ -53,7 +44,7 @@ export async function execute(v: Viewer, raw: unknown, key: string) {
           const p = await locked(s, 'products', c.ref);
           need(p.status !== 'published', 409, 'Archive or unpublish before deletion.');
           const [used] =
-            await s`select exists(select from checkout_intents i cross join lateral jsonb_array_elements(i.lines) l where l->>'productId'=${p.id} and i.state in ('opened','paid')) or exists(select from product_import_jobs where product_id=${p.id}) used`;
+            await s`select exists(select from checkout_intents i cross join lateral jsonb_array_elements(i.lines) l where l->>'productId'=${p.id} and i.state in ('opened','paid')) used`;
           need(!used.used, 409, 'Retain this product for purchase history. Archive instead.');
           await s`delete from products where id=${p.id}`;
           result = { id: p.id, revision: p.revision + 1 };

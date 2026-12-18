@@ -14,8 +14,11 @@ requireKeys([
   'RAZORPAY_KEY_ID',
   'RAZORPAY_KEY_SECRET',
   'RAZORPAY_WEBHOOK_SECRET',
-  'FAL_KEY',
-  'FAL_DAILY_SUBMISSION_LIMIT',
+  'R2_ACCOUNT_ID',
+  'R2_ACCESS_KEY_ID',
+  'R2_SECRET_ACCESS_KEY',
+  'R2_PRIVATE_BUCKET',
+  'R2_PUBLIC_BUCKET',
   'SITE_ORIGIN',
 ]);
 for (const k of ['APP_HMAC_SECRET', 'CRON_SECRET'])
@@ -39,19 +42,14 @@ if (v.RAZORPAY_KEY_ID && !v.RAZORPAY_KEY_ID.startsWith(`rzp_${v.RAZORPAY_ENV || 
   failures.push('Razorpay environment mismatch');
 if (v.RAZORPAY_ENV === 'live' && (v.VERCEL_ENV !== 'production' || v.LIVE_PAYMENTS_APPROVED !== 'true'))
   failures.push('Live payment approval');
-if (
-  v.FAL_DAILY_SUBMISSION_LIMIT &&
-  (!/^\d+$/.test(v.FAL_DAILY_SUBMISSION_LIMIT) ||
-    Number(v.FAL_DAILY_SUBMISSION_LIMIT) < 5 ||
-    Number(v.FAL_DAILY_SUBMISSION_LIMIT) > 1000)
-)
-  failures.push('Bounded FAL_DAILY_SUBMISSION_LIMIT required');
+if (v.R2_ACCOUNT_ID && !/^[0-9a-f]{32}$/.test(v.R2_ACCOUNT_ID)) failures.push('R2_ACCOUNT_ID format');
+if (v.R2_PUBLIC_DOMAIN && !/^[a-z0-9.-]+$/.test(v.R2_PUBLIC_DOMAIN)) failures.push('R2_PUBLIC_DOMAIN format');
 if (v.VERCEL_ENV === 'production' && v.SITE_ORIGIN !== 'https://paradelle.store')
   failures.push('Production canonical origin');
 for (const k of Object.keys(v))
   if (
     k.startsWith('NEXT_PUBLIC_') &&
-    /SECRET|PASSWORD|SERVICE_ROLE|DATABASE_URL|FAL_KEY|RAZORPAY_KEY/.test(k)
+    /SECRET|PASSWORD|SERVICE_ROLE|DATABASE_URL|R2_SECRET|RAZORPAY_KEY/.test(k)
   )
     failures.push(`Remove unsafe public variable ${k}`);
 if (failures.length) {

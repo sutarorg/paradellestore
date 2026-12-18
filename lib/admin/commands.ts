@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   draftSchema,
-  fact,
   manualSchema,
   refSchema,
   key,
@@ -9,7 +8,7 @@ import {
   settingsSections,
   type Scope,
 } from './models';
-import { draftIssues, manualIssues, meeshoUrl, verifiedFacts } from './rules';
+import { draftIssues, manualIssues, meeshoUrl } from './rules';
 const ref = { ref: refSchema },
   refs = z
     .array(refSchema)
@@ -45,30 +44,6 @@ export const command = z.discriminatedUnion('op', [
     section: z.enum(settingsSections),
     value: z.unknown(),
   }),
-  op('import.start', {
-    url: z.string().max(500),
-    method: z.enum(['extract', 'manual']),
-    authorised: z.literal(true),
-  }),
-  op('import.facts', { ...ref, facts: z.array(fact).min(1).max(50) }),
-  op('import.content', { ...ref }),
-  op('import.save-listing', { ...ref, draft: draftSchema }),
-  op('import.references', { ...ref, referenceIds: z.array(key).max(4), rightsConfirmed: z.literal(true) }),
-  op('import.images', {
-    ...ref,
-    referenceIds: z.array(key).min(1).max(20),
-    rightsConfirmed: z.literal(true),
-  }),
-  op('import.image', {
-    ...ref,
-    slot,
-    action: z.enum(['regenerate', 'remove', 'approve']),
-    alt: z.string().trim().min(1).max(240).optional(),
-  }),
-  op('import.review', { ...ref, id: key, approved: z.boolean() }),
-  op('import.finish', { ...ref, draft: draftSchema, intent: z.enum(['draft', 'publish']) }),
-  op('import.cancel', ref),
-  op('import.retry', { ...ref, stage: z.enum(['extraction', 'content', 'images', 'reviews']) }),
 ]);
 export type Command = z.infer<typeof command>;
 export const scopes: Record<string, Scope> = {
@@ -77,19 +52,11 @@ export const scopes: Record<string, Scope> = {
   order: 'orders',
   review: 'reviews',
   settings: 'settings',
-  import: 'imports',
 };
 export function checkCommand(c: Command) {
   switch (c.op) {
     case 'product.save':
-    case 'import.finish':
       return draftIssues(c.draft, c.intent !== 'draft');
-    case 'import.save-listing':
-      return draftIssues(c.draft, false);
-    case 'import.start':
-      return meeshoUrl(c.url) ? [] : ['Enter a valid Meesho product link.'];
-    case 'import.facts':
-      return verifiedFacts(c.facts).length ? [] : ['Verify at least one authorised fact.'];
     case 'order.fulfil':
       return manualIssues(c.manual);
     case 'settings.save': {
@@ -120,11 +87,5 @@ export type Result<T> = { ok: true; value: T } | { ok: false; message: string };
 
 /** A queue acknowledgement is not a commit. */
 export function queued(c: Command) {
-  return (
-    ['import.content', 'import.images', 'import.retry', 'order.refund', 'order.check-refund'].includes(
-      c.op,
-    ) ||
-    (c.op === 'import.start' && c.method === 'extract') ||
-    (c.op === 'import.image' && c.action === 'regenerate')
-  );
+  return ['order.refund', 'order.check-refund'].includes(c.op);
 }

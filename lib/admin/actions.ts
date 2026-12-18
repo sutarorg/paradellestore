@@ -8,14 +8,13 @@ import {
   configured,
   cookieName,
   disconnected,
-  getJob,
   privateOrderSearch,
   privateCustomerSearch,
   request,
   validToken,
 } from './gateway';
 import { key, photo, settings, viewerSchema, type Photo, type Scope } from './models';
-import { importIssues, verifiedFacts, listQuery, type ListQuery } from './rules';
+import { listQuery, type ListQuery } from './rules';
 const failed = (message: string) => ({ ok: false as const, message });
 const statusMessage = (s: number) =>
   ({
@@ -64,7 +63,7 @@ export async function signIn(email: string, password: string): Promise<Result<nu
       httpOnly: true,
       secure: true,
       sameSite: 'strict',
-      path: process.env.DATABASE_URL ? '/' : '/admin',
+      path: '/',
       maxAge: data.expiresIn,
     });
     return { ok: true, value: null };
@@ -99,7 +98,7 @@ export async function logout() {
     httpOnly: true,
     secure: true,
     sameSite: 'strict',
-    path: process.env.DATABASE_URL ? '/' : '/admin',
+    path: '/',
     maxAge: 0,
   });
 }
@@ -111,45 +110,11 @@ export async function mutate(raw: unknown, attempt: string): Promise<Result<Rece
   const scope = scopes[v.op.split('.')[0]];
   const perms: Scope[] = [scope];
   if (scope === 'orders') perms.push('pii');
-  if (v.op === 'import.finish') perms.push('catalogue');
   const denied = await allow(perms);
   if (denied) return failed(denied.state === 'offline' ? disconnected : denied.message);
   const invalid = checkCommand(v);
   if (invalid.length) return failed(invalid.join(' '));
-  if (v.op !== 'import.start' && 'ref' in v && v.ref && v.op.startsWith('import.')) {
-    const j = await getJob(v.ref.id);
-    if (j.state !== 'ready' || j.value.revision !== v.ref.revision) return failed(statusMessage(409));
-    if (['cancelled', 'published'].includes(j.value.stages.approval)) return failed('This job is closed.');
-    if (
-      v.op === 'import.review' &&
-      v.approved &&
-      !j.value.reviews.some((r) => r.id === v.id && r.permission === 'granted')
-    )
-      return failed('Only permission-cleared reviews can be approved.');
-    if (v.op === 'import.image' && v.action === 'approve') {
-      const im = j.value.images.find((i) => i.slot === v.slot);
-      if (
-        !j.value.rightsConfirmed ||
-        im?.status !== 'ready' ||
-        !im.photo ||
-        im.photo.width !== im.photo.height ||
-        !v.alt
-      )
-        return failed('A rights-cleared square output and description are required.');
-    }
-    if (v.op === 'import.retry' && j.value.stages[v.stage] !== 'failed')
-      return failed('Only failed tasks may be retried.');
-    if (
-      v.op === 'import.images' &&
-      (j.value.images.length || ['queued', 'running', 'ready'].includes(j.value.stages.images))
-    )
-      return failed('An initial set already exists. Regenerate an individual frame instead.');
-    if (v.op === 'import.finish' && v.intent === 'publish') {
-      const e = importIssues(v.draft, j.value);
-      if (e.length) return failed(e.join(' '));
-    } else if (v.op === 'import.content' && !verifiedFacts(j.value.facts).length)
-      return failed('Verify source facts first.');
-  }
+
   try {
     const r = await request('commands', {
       method: 'POST',
@@ -173,12 +138,7 @@ export async function mutate(raw: unknown, attempt: string): Promise<Result<Rece
     )
       return failed(serviceError);
     if (accepted.outcome === 'applied') {
-      if (
-        v.op.startsWith('product.') ||
-        v.op === 'stock.adjust' ||
-        v.op === 'review.moderate' ||
-        v.op === 'import.finish'
-      )
+      if (v.op.startsWith('product.') || v.op === 'stock.adjust' || v.op === 'review.moderate')
         updateTag('storefront-catalogue');
       if (v.op === 'settings.save') updateTag('storefront-settings');
     }
@@ -190,11 +150,9 @@ export async function mutate(raw: unknown, attempt: string): Promise<Result<Rece
 export async function uploadPhoto(data: FormData): Promise<Result<Photo>> {
   if (!(data instanceof FormData)) return failed('Choose an image to upload.');
   const purpose = data.get('purpose');
-  if (!['product', 'reference', 'logo'].includes(String(purpose)) || data.get('rights') !== 'confirmed')
+  if (!['product', 'logo'].includes(String(purpose)) || data.get('rights') !== 'confirmed')
     return failed('Confirm image usage rights before uploading.');
-  const denied = await allow([
-    purpose === 'product' ? 'catalogue' : purpose === 'reference' ? 'imports' : 'settings',
-  ]);
+  const denied = await allow([purpose === 'product' ? 'catalogue' : 'settings']);
   if (denied) return failed(denied.state === 'offline' ? disconnected : denied.message);
   const f = data.get('file');
   if (
@@ -226,11 +184,6 @@ export async function uploadPhoto(data: FormData): Promise<Result<Photo>> {
     return failed(serviceError);
   }
 }
-export async function refreshJob(id: string) {
-  if (!key.safeParse(id).success) return { state: 'missing' as const, message: 'Invalid job identifier.' };
-  return getJob(id);
-}
-
 function cleanSearch(kind: 'orders' | 'customers', v: ListQuery) {
   const input = z
     .object({

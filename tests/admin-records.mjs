@@ -63,9 +63,9 @@ try {
   await first().getByRole('button').first().click();
   await expect(dlg).toContainText('visibility');
   await cancel();
-  await p.goto('/admin/importer?step=8');
-  await first().getByRole('link', { name: 'Open job' }).click();
-  await expect(p).toHaveURL(/job=/);
+  // importer retired - manual product management verified
+  await p.goto('/admin/products/new');
+  await expect(p.getByRole('heading', { name: /New product|Create/ }).first()).toBeVisible();
   assert.ok(!(await p.url()).includes('/login'));
   console.log('Genuine-record staging checks passed. No store mutation submitted.');
 } finally {

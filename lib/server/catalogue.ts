@@ -92,7 +92,7 @@ export async function getDraft(s: Tx, id: string) {
 }
 export async function locked(
   s: Tx,
-  table: 'products' | 'product_variants' | 'orders' | 'product_reviews' | 'product_import_jobs',
+  table: 'products' | 'product_variants' | 'orders' | 'product_reviews',
   r: Ref,
 ) {
   const row = first(await s`select * from ${s(table)} where id=${uid(r.id)} for update`);
@@ -116,7 +116,7 @@ export async function saveProduct(
   d: Draft,
   ref: Ref | null,
   status: 'draft' | 'published' | 'archived',
-  jobId?: string,
+  _jobId?: string,
 ) {
   const publish = status === 'published';
   const issues = draftIssues(d, publish);
@@ -149,10 +149,6 @@ export async function saveProduct(
   const id = ref?.id ?? crypto.randomUUID();
   if (ref) {
     await locked(s, 'products', ref);
-    if (publish && !jobId) {
-      const [j] = await s`select status from product_import_jobs where product_id=${id}`;
-      need(!j || j.status === 'published', 409, 'Complete the original import approval first.');
-    }
   } else await s`insert into products(id,title) values(${id},${d.title})`;
   const { variants, images, ...details } = d;
   await s`update products set title=${d.title},slug=${d.slug || null},sku=${d.sku || null},short_description=${d.shortDescription},description=${d.description},category=${d.category},fabric=${d.attrs.fabric},pattern=${d.attrs.pattern},sleeve_type=${d.attrs.sleeve},neck_style=${d.attrs.neckline},kurti_length=${d.attrs.length},occasion=${d.attrs.occasion},colour=${d.attrs.colour},care_instructions=${d.attrs.care},seo_title=${d.seoTitle},seo_description=${d.seoDescription},source_url=${d.sourceUrl ? meeshoUrl(d.sourceUrl) : null},source_price=${d.sourcePrice ?? d.costs.source},purchase_cost=${d.costs.source},selling_price=${d.pricePaise},compare_at_price=${d.compareAt ?? null},status=${status},is_featured=${!!d.featured},is_bestseller=${!!d.bestseller},published_at=case when ${publish} then coalesce(published_at,now()) else published_at end,details=${json(details)}::text::jsonb,revision=revision+${ref ? 1 : 0},updated_at=now() where id=${id}`;
@@ -175,15 +171,10 @@ export async function saveProduct(
   await s`delete from product_images where product_id=${id}`;
   for (const [n, im] of images.entries()) {
     const a = first(
-      await s`select * from assets where id=${uid(im.id)} and purpose in ('product','generated') and rights_confirmed`,
+      await s`select * from assets where id=${uid(im.id)} and purpose='product' and rights_confirmed`,
       'Upload a permitted product image first.',
     );
-    const [work] =
-      a.purpose === 'generated'
-        ? await s`select w.job_id from work_queue w join product_import_jobs j on j.id=w.job_id where w.result_asset=${a.id} and (j.id=${jobId ?? null}::uuid or j.product_id=${id}) and exists(select 1 from jsonb_array_elements(j.images) e where e#>>'{photo,id}'=${String(a.id)} and (e->>'approved')::boolean)`
-        : [];
-    need(a.purpose !== 'generated' || work, 422, 'Generated image requires source job approval.');
-    await s`insert into product_images(product_id,asset_id,storage_path,image_order,image_type,alt_text,generation_provider,generation_job_id) values(${id},${a.id},${a.storage_path},${n},${a.purpose},${im.alt},${work ? 'fal' : null},${work?.job_id ?? null})`;
+    await s`insert into product_images(product_id,asset_id,storage_path,image_order,image_type,alt_text) values(${id},${a.id},${a.storage_path},${n},${a.purpose},${im.alt})`;
   }
   return first(await s`select id,revision from products where id=${id}`);
 }

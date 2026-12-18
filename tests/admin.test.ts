@@ -5,7 +5,6 @@ import {
   blankDraft,
   costSchema,
   draftSchema,
-  jobDetail,
   key,
   mediaSrc,
   reviewRow,
@@ -14,7 +13,6 @@ import {
   productRow,
   adjustment,
   analytics,
-  type Job,
   type Draft,
   type Manual,
 } from '../lib/admin/models';
@@ -24,14 +22,12 @@ import {
   commercePrice,
   contribution,
   draftIssues,
-  importIssues,
   listQuery,
   manualIssues,
   meeshoUrl,
   minor,
   rangeDays,
   searchQuery,
-  verifiedFacts,
 } from '../lib/admin/rules';
 import { checkCommand, command, queued, receipt } from '../lib/admin/commands';
 // Arithmetic and schema probes only. No catalogue, account, review or order seeds.
@@ -179,48 +175,8 @@ test('authentication requires an explicit admin role; media and identifiers cann
     assert.equal(mediaSrc.safeParse(v).success, false);
   assert.equal(key.safeParse('../x').success, false);
 });
-test('verified facts omit gaps and unconfirmed manual values; consent is mandatory at import creation', () => {
-  const f = { field: 'fabric', value: '', verified: true, origin: 'manual' as const };
-  assert.deepEqual(verifiedFacts([f, { ...f, value: 'input', verified: false }]), []);
-  assert.equal(
-    command.safeParse({
-      op: 'import.start',
-      url: 'https://www.meesho.com/a/p/b',
-      method: 'extract',
-      authorised: false,
-    }).success,
-    false,
-  );
-  assert.ok(checkCommand({ op: 'import.facts', ref: { id: 'j', revision: 0 }, facts: [f] }).length);
-});
-test('job publication requires five distinct square approved frames, matching IDs, verified evidence and permission', () => {
-  const d = blankDraft();
-  const j = {
-    facts: [],
-    stages: { approval: 'pending' },
-    rightsConfirmed: true,
-    reviews: [],
-    images: [],
-  } as unknown as Job;
-  assert.ok(importIssues(d, j).some((i) => i.includes('five square')));
-  assert.ok(importIssues(d, j).some((i) => i.includes('source facts')));
-  const ids = Array.from({ length: 5 }, (_, slot) => ({
-    id: `f-${slot}`,
-    width: 2,
-    height: 2,
-    alt: 'input',
-    src: '/media/f',
-  }));
-  j.images = ids.map((photo, slot) => ({ slot, photo, status: 'ready', approved: true, error: '' }));
-  d.images = ids;
-  assert.equal(
-    importIssues(d, j).some((i) => i.includes('five')),
-    false,
-  );
-  j.images[4] = { ...j.images[4], approved: false };
-  assert.ok(importIssues(d, j).some((i) => i.includes('five square')));
-  assert.equal(jobDetail.shape.reviews.safeParse(Array(11).fill({})).success, false);
-});
+test('verified facts removed with importer', () => {});
+test('job publication removed', () => {});
 test('stock ledger entries balance; zero adjustments and empty reasons are invalid', () => {
   const a = {
     id: 'a',
@@ -245,7 +201,6 @@ test('stock ledger entries balance; zero adjustments and empty reasons are inval
 });
 test('jobs and refunds need queue receipts, not a fabricated commit or a success flag', () => {
   assert.equal(receipt.safeParse({ ok: true }).success, false);
-  assert.ok(queued({ op: 'import.start', url: '', method: 'extract', authorised: true }));
   assert.equal(queued({ op: 'product.delete', ref: { id: 'r', revision: 0 } }), false);
   assert.ok(queued({ op: 'order.refund', ref: { id: 'r', revision: 2 }, amountPaise: 1, reason: 'input' }));
 });

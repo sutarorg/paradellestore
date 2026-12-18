@@ -3,8 +3,6 @@ import {
   type Manual,
   type Ref,
   type SaleDay,
-  type Job,
-  type Fact,
   categoryValues,
   statuses,
   fulfilments,
@@ -81,34 +79,8 @@ export function manualIssues(v: Manual) {
   if (v.trackingUrl && !/^https:\/\//.test(v.trackingUrl)) e.push('Use an HTTPS carrier tracking URL.');
   return e;
 }
-export function importIssues(d: Draft, job: Job | null) {
-  const issues = draftIssues(d, true);
-  if (!job) issues.push('A saved import job is required.');
-  if (job) {
-    if (['cancelled', 'published'].includes(job.stages.approval)) issues.push('This import job is closed.');
-    if (!verifiedFacts(job.facts).length) issues.push('Save verified source facts first.');
-    const ids = [...job.images].sort((a, b) => a.slot - b.slot).map((i) => i.photo?.id);
-    if (
-      new Set(ids).size !== 5 ||
-      ids.length !== d.images.length ||
-      ids.some((id, i) => id !== d.images[i]?.id)
-    )
-      issues.push('Use the five distinct approved job outputs in frame order.');
-    if (job.reviews.some((r) => r.approved && r.permission !== 'granted'))
-      issues.push('Remove approval from reviews without permission.');
-  }
 
-  if (
-    !job?.rightsConfirmed ||
-    job.images.length !== 5 ||
-    job.images.some(
-      (s) => !s.approved || s.status !== 'ready' || !s.photo || s.photo.width !== s.photo.height,
-    )
-  )
-    issues.push('Approve all five square garment images.');
-  return issues;
-}
-export const verifiedFacts = (facts: Fact[]) => facts.filter((f) => f.verified && f.value.trim());
+
 export const asRef = (x: Ref) => ({ id: x.id, revision: x.revision });
 export function buckets(rows: SaleDay[], unit: 'daily' | 'weekly' | 'monthly') {
   const map = new Map<string, number>();
@@ -140,10 +112,7 @@ export const lists = {
     status: ['low-stock', 'out-of-stock', 'available', 'disabled'],
     sort: ['stock-asc', 'stock-desc', 'title-asc'],
   },
-  imports: {
-    status: ['in-progress', 'pending-review', 'failed', 'published', 'cancelled'],
-    sort: ['updated-desc', 'oldest'],
-  },
+
 } as const;
 export type ListName = keyof typeof lists;
 export type Raw = Record<string, string | string[] | undefined>;
