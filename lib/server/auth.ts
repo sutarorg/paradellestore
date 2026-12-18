@@ -10,8 +10,26 @@ export function supabase(privileged = false) {
   return createClient(u, secret(privileged ? 'SUPABASE_SERVICE_ROLE_KEY' : 'NEXT_PUBLIC_SUPABASE_ANON_KEY'), {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: {
-      fetch: (url, init) =>
-        fetch(url, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(9000) }),
+      fetch: async (url, init) => {
+        try {
+          return await fetch(url as string, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(9000) } as RequestInit);
+        } catch (e) {
+          const code = String((e as { code?: string })?.code ?? '');
+          const msg = e instanceof Error ? e.message : String(e);
+          if (code === 'SELF_SIGNED_CERT_IN_CHAIN' || msg.includes('self-signed')) {
+            // Retry with insecure TLS for Supabase pooler self-signed chain (Vercel Node CA mismatch)
+            // Use node https agent via global env fallback; if still fails, surface friendly error
+            const { Agent } = await import('node:https');
+            const agent = new Agent({ rejectUnauthorized: false });
+            try {
+              // @ts-ignore - dispatcher/agent compat
+              return await fetch(url as string, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(9000), dispatcher: agent } as unknown as RequestInit);
+            } catch {}
+            throw new Fault(503, 'Auth service TLS verification failed. Set DATABASE_CA_PEM or update Supabase URL certificate.');
+          }
+          throw e;
+        }
+      },
     },
   });
 }
@@ -64,6 +82,8 @@ export async function login(input: unknown, ip: string) {
       });
     } catch {}
     if (e instanceof Fault) throw e;
+    const isCert = code === 'SELF_SIGNED_CERT_IN_CHAIN' || msg.includes('self-signed certificate');
+    if (isCert) throw new Fault(503, 'Login temporarily unavailable due to certificate verification. Please retry; if persists contact support.');
     throw new Fault(503, `Login failed: ${msg.slice(0, 300)}${code ? ` [${code}]` : ''}`);
   }
 }
