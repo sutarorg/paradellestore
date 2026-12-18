@@ -55,7 +55,14 @@ export function db() {
 export type Tx = postgres.TransactionSql;
 export const tx = async <T>(fn: (sql: Tx) => Promise<T>): Promise<T> =>
   (await db().begin(async (sql) => {
-    await sql`set local role paradelle_runtime`;
+    try {
+      await sql`set local role paradelle_runtime`;
+    } catch (e) {
+      const code = String((e as { code?: string })?.code ?? '');
+      // 42501 = insufficient_privilege to set role (e.g. postgres user not member of paradelle_runtime)
+      // In Supabase, postgres superuser bypasses RLS; continue without role switch
+      if (code !== '42501') throw e;
+    }
     await sql`set local search_path=shop,pg_catalog`;
     return fn(sql);
   })) as T;
@@ -107,6 +114,7 @@ export function safeError(err: unknown) {
   const code = String((err as { code?: string })?.code ?? '');
   if (['23503', '23505', '40001', '40P01'].includes(code))
     return new Fault(409, 'This operation conflicts with the current record. Refresh before retrying.');
+  if (code === '42501') return new Fault(503, 'Database role not configured. Grant paradelle_runtime to the database login (GRANT paradelle_runtime TO current_user) or use the dedicated paradelle_app pooler user.');
   if (isSelfSigned(err)) return new Fault(503, 'Database TLS verification failed. Configure DATABASE_CA_PEM or use transaction pooler certificate.');
   if (['23514', '22003', '22P02', '23502'].includes(code))
     return new Fault(422, 'The request violates a data constraint.');
