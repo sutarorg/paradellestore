@@ -17,8 +17,6 @@ import {
   orderRow,
   customerRow,
   reviewRow,
-  jobRow,
-  jobDetail,
   orderDetail,
   productRecord,
   adjustment,
@@ -138,8 +136,6 @@ export const getStockHistory = () =>
 export const getCustomers = (q: ListQuery) =>
   read(`customers?${searchQuery(q)}`, paged(customerRow), ['customers', 'pii']);
 export const getReviews = (q: ListQuery) => read(`reviews?${searchQuery(q)}`, paged(reviewRow), ['reviews']);
-export const getJobs = (q: ListQuery) => read(`imports?${searchQuery(q)}`, paged(jobRow), ['imports']);
-export const getJob = (id: string) => detail('imports', id, jobDetail, ['imports']);
 export const getPreferences = () =>
   read('settings', z.object({ revision: z.int().nonnegative(), value: settings }), ['settings']);
 export async function getPricingDefaults() {

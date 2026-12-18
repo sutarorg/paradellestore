@@ -1,7 +1,6 @@
-import { blankSettings, settings, type Viewer, type Scope, jobDetail, type Job } from '../admin/models';
+import { blankSettings, settings, type Viewer, type Scope } from '../admin/models';
 import { listQuery, type ListName, type Raw } from '../admin/rules';
 import { grants } from './auth';
-import { asPhoto } from './media';
 import { first, need, uid, type Tx, tx } from './base';
 import { getDraft } from './catalogue';
 const resources = {
@@ -10,22 +9,9 @@ const resources = {
   customers: ['customer_register', 'customers'],
   reviews: ['review_register', 'reviews'],
   inventory: ['inventory_register', 'inventory'],
-  imports: ['job_register', 'imports'],
 } as const;
 export const scopesFor = (k: ListName): Scope[] =>
   k === 'customers' || k === 'orders' ? [k, 'pii'] : [resources[k][1]];
-export async function job(s: Tx, id: string): Promise<Job> {
-  const j = first(
-    await s`select v.*,j.extracted_data facts,j.generated_content suggestion,j.images,j.draft,j.reviews,j.rights_confirmed as "rightsConfirmed",j.reference_ids from job_register v join product_import_jobs j on j.id=v.id where v.id=${uid(id)}`,
-  );
-  const refs =
-    await s`select * from assets where id=any(${s.array(j.reference_ids)}::uuid[]) order by array_position(${s.array(j.reference_ids)}::uuid[],id)`;
-  return jobDetail.parse({
-    ...j,
-    updatedAt: new Date(j.updatedAt).toISOString(),
-    references: refs.map(asPhoto),
-  });
-}
 export async function adminList(s: Tx, k: ListName, raw: Raw) {
   const q = listQuery(k, raw);
   const search = `%${q.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -35,7 +21,6 @@ export async function adminList(s: Tx, k: ListName, raw: Raw) {
     customers: ['name', 'mobile'],
     orders: ['reference', 'customer', 'mobile'],
     reviews: ['productTitle', 'body'],
-    imports: ['sourceUrl', 'title'],
   }[k];
   const where = [s`concat_ws(' ',${s(searchCols)}) ilike ${search}`];
   if (k === 'products') {
@@ -46,15 +31,6 @@ export async function adminList(s: Tx, k: ListName, raw: Raw) {
   if (k === 'orders') {
     if (q.customerId) where.push(s`customer_id=${uid(q.customerId)}`);
     if (q.status) where.push(s`(payment=${q.status} or fulfilment=${q.status})`);
-  }
-  if (k === 'imports' && q.status) {
-    where.push(
-      q.status === 'failed'
-        ? s`stages::text like '%"failed"%'`
-        : q.status === 'in-progress'
-          ? s`(stages::text like '%"running"%' or stages::text like '%"queued"%')`
-          : s`stages->>'approval'=${q.status === 'pending-review' ? 'pending' : q.status}`,
-    );
   }
   if (k === 'inventory' && q.status) {
     where.push(
@@ -73,7 +49,7 @@ export async function adminList(s: Tx, k: ListName, raw: Raw) {
     'price-asc': ['pricePaise', false],
     'price-desc': ['pricePaise', true],
     newest: [k === 'orders' ? 'date' : 'at', true],
-    oldest: [k === 'orders' ? 'date' : k === 'imports' ? 'updatedAt' : 'at', false],
+    oldest: [k === 'orders' ? 'date' : 'at', false],
     'value-desc': ['totalPaise', true],
     recent: ['lastOrder', true],
     'name-asc': ['name', false],
@@ -191,7 +167,7 @@ export async function readStudio(v: Viewer, path: string[], raw: Raw) {
       await grants(s, v.id, scopesFor(k as ListName));
       if (!id || id === 'search') return adminList(s, k as ListName, raw);
       if (k === 'products') return getDraft(s, id);
-      if (k === 'imports') return job(s, id);
+
       if (k === 'orders') return orderDetail(s, id);
       if (k === 'customers') {
         const r = first(await s`select * from customer_register where id=${uid(id)}`);
@@ -216,7 +192,7 @@ export async function readStudio(v: Viewer, path: string[], raw: Raw) {
       const a = await report(s, days);
       if (k === 'analytics') return id === 'sales' ? a.sales : id === 'products' ? a.products : a;
       const [n] =
-        await s`select (select count(*)::int from products where status='published') published,(select count(distinct product_id)::int from product_variants where is_available and stock_quantity<=low_threshold) low,(select count(*)::int from product_import_jobs where status='pending') jobs,(select count(*)::int from orders where fulfilment_status='pending-purchase') pending`;
+        await s`select (select count(*)::int from products where status='published') published,(select count(distinct product_id)::int from product_variants where is_available and stock_quantity<=low_threshold) low,(select count(*)::int from orders where fulfilment_status='pending-purchase') pending`;
       const orders =
         await s`select id,revision,reference,customer,items,date,"totalPaise",payment,fulfilment from order_register order by date desc limit 6`;
       return {
@@ -226,7 +202,6 @@ export async function readStudio(v: Viewer, path: string[], raw: Raw) {
           pendingOrders: n.pending,
           publishedProducts: n.published,
           lowStockProducts: n.low,
-          importsPending: n.jobs,
         },
         sales: a.sales,
         orders,

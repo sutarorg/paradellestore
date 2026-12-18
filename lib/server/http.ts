@@ -144,7 +144,6 @@ export async function dispatchAdmin(r: Request, parts: string[], internal = fals
         'customers',
         'inventory',
         'reviews',
-        'imports',
         'pricing',
         'settings',
       ].includes(k) && parts.length <= 2,
@@ -161,10 +160,10 @@ export async function dispatchAdmin(r: Request, parts: string[], internal = fals
     const form = await new Response(buffer, {
       headers: { 'content-type': r.headers.get('content-type') || '' },
     }).formData();
-    const purpose = z.enum(['product', 'reference', 'logo']).parse(form.get('purpose'));
+    const purpose = z.enum(['product', 'logo']).parse(form.get('purpose'));
     need(form.get('rights') === 'confirmed', 422, 'Image rights required.');
     await tx((s) =>
-      grants(s, v.id, [purpose === 'reference' ? 'imports' : purpose === 'logo' ? 'settings' : 'catalogue']),
+      grants(s, v.id, [purpose === 'logo' ? 'settings' : 'catalogue']),
     );
     const f = form.get('file');
     need(
@@ -217,38 +216,7 @@ export async function dispatch(r: Request, parts: string[]): Promise<Response> {
       ip = clientIP(r.headers),
       owner = cookie(r, guestCookie);
     if (k === 'admin') return await dispatchAdmin(r, parts.slice(1));
-    if (k === 'ai') {
-      if (r.method !== 'GET') originCheck(r);
-      const v = await authenticate(token(r), ['imports']);
-      if (r.method === 'GET' && id === 'import-jobs' && sub && !extra)
-        return respond(await readStudio(v, ['imports', sub], {}));
-      need(r.method === 'POST', 405, 'Expected POST.');
-      await limit('ai', v.id, 30, 600);
-      const b = await body(r);
-      let cmd: unknown;
-      if (id === 'import-product')
-        cmd = { op: 'import.start', url: b.url, method: b.method ?? 'manual', authorised: b.authorised };
-      else if (id === 'generate-images')
-        cmd = {
-          op: 'import.images',
-          ref: b.ref,
-          referenceIds: b.referenceIds,
-          rightsConfirmed: b.rightsConfirmed,
-        };
-      else if (id === 'import-jobs' && extra === 'retry')
-        cmd = { op: 'import.retry', ref: { id: sub, revision: b.revision }, stage: b.stage };
-      else if (id === 'import-jobs' && extra === 'approve')
-        cmd = {
-          op: 'import.finish',
-          ref: { id: sub, revision: b.revision },
-          draft: b.draft,
-          intent: b.intent,
-        };
-      need(cmd, 404, 'Unknown import operation.');
-      const result = await execute(v, cmd, r.headers.get('idempotency-key') || '');
-      return respond(result, result.outcome === 'queued' ? 202 : 200);
-    }
-    if (k === 'maintenance' && r.method === 'GET') {
+if (k === 'maintenance' && r.method === 'GET') {
       need(
         equal(r.headers.get('authorization') || '', `Bearer ${secret('CRON_SECRET')}`),
         401,

@@ -23,12 +23,6 @@ const lookup: Record<string, z.ZodType> = {
   Customer: m.customerRow,
   Review: m.reviewRow,
   Activity: m.activity,
-  Fact: m.fact,
-  ImageSlot: m.slotSchema,
-  SourceReview: m.feedReview,
-  JobStages: m.stages,
-  JobRow: m.jobRow,
-  Job: m.jobDetail,
   SalesDay: m.saleDay,
   Dashboard: m.dashboard,
   Analytics: m.analytics,
@@ -123,7 +117,6 @@ const services: Record<ListName, [string, string[]]> = {
   customers: ['CustomerPage', ['customers', 'pii']],
   inventory: ['StockPage', ['inventory']],
   reviews: ['ReviewPage', ['reviews']],
-  imports: ['JobRowPage', ['imports']],
 };
 for (const [kind, [schema, permissions]] of Object.entries(services)) {
   const rules = lists[kind as ListName];
@@ -145,7 +138,6 @@ for (const [kind, [schema, permissions]] of Object.entries(services)) {
 }
 get('/products/{id}', 'Product', 'Read product and editable draft', ['catalogue'], [idParam]);
 get('/orders/{id}', 'Order', 'Read protected order detail and history', ['orders', 'pii'], [idParam]);
-get('/imports/{id}', 'Job', 'Poll/resume import', ['imports'], [idParam]);
 get('/settings', 'SettingsRecord', 'Single-store settings', ['settings']);
 get('/pricing/defaults', 'Costs', 'Initial assumptions for new listings', ['catalogue']);
 post('/orders/search', 'Private order search', 'PrivateSearch', 'OrderRowPage', ['orders', 'pii']);

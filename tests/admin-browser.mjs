@@ -31,7 +31,6 @@ const routes = [
   '/products',
   '/products/new',
   '/products/no-record/edit',
-  '/importer',
   '/orders',
   '/orders/no-record',
   '/inventory',
@@ -120,7 +119,6 @@ try {
         log.routeChecks++;
         if (
           p === '' ||
-          p === '/importer' ||
           (device === 'desktop' &&
             [
               '/products',
@@ -141,7 +139,7 @@ try {
     }
     for (const width of [360, 430, 768, 1024, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const p of ['', '/products', '/importer?step=4', '/settings']) {
+      for (const p of ['', '/products', '/settings']) {
         await nav(p);
         await ready();
         await layout();
@@ -251,57 +249,10 @@ try {
   done(
     'Live pricing arithmetic in rupees, recommendation applied explicitly, preview and discard confirmation',
   );
-  await nav('/importer');
-  const next = () => page.getByRole('button', { name: /^Next: / }).click();
-  await btn('Extract Product Details').click();
-  await alert('valid HTTPS Meesho');
-  await page
-    .getByLabel(/Paste your Meesho product URL/)
-    .fill('https://www.meesho.com/taj-kurti-for-women/p/6hnqz1');
-  await btn('Extract Product Details').click();
-  await alert('Confirm you are authorised');
-  await page.getByLabel(/authorised to use the source/).check();
-  await btn('Extract Product Details').click();
-  await alert('Nothing has been saved');
-  await btn('Start manual job').click();
-  await alert('Nothing has been saved');
-  await next();
-  await label('Source title').fill('Local fact');
-  await page
-    .locator('.ad-fact')
-    .filter({ has: page.getByLabel('Source title', { exact: true }) })
-    .getByRole('checkbox')
-    .check();
-  await btn('Save source facts').click();
-  await alert('Start or resume');
-  await audit('Source fact sheet');
-  await next();
-  await page.getByLabel(/Product title/).fill('Local draft only');
-  await btn('Generate from verified facts').click();
-  await alert('Start or resume');
-  await next();
-  assert.equal(await page.locator('.ad-slot').count(), 5);
-  await btn('Generate five square images').click();
-  await alert('rights-cleared');
-  await audit('Import image direction');
-
-  await next();
-  await expect(page.getByText('No authorised source reviews')).toBeVisible();
-  await next();
-  await expect(label('Actual selling price (₹)')).toBeVisible();
-  await next();
-  await expect(page.locator('.ad-preview')).toContainText('Local draft only');
-  await btn('Approve & publish').click();
-  await alert('five square garment images');
-  await btn('Cancel import').click();
-  await dlg.getByRole('button', { name: 'Go back' }).click();
-  await next();
-  await label('Filter').selectOption('failed');
-  await expect(page).toHaveURL(/step=8.*status=failed/);
-  await expect(page.getByRole('heading', { name: 'Import job tracker' })).toBeVisible();
-  done(
-    'All eight import stages: canonical URL, consent, manual facts, provenance, local copy, five empty slots, review rights, pricing, guarded approval, tracker filters',
-  );
+  // Importer retired: manual product management verified via /products/new above
+  await nav('/products');
+  await expect(page.getByRole('heading', { name: /Products|Catalogue/i }).first()).toBeVisible();
+  done('Manual product management without importer');
   await nav('/settings');
   await section('Contact details');
   await label('Support email').fill('invalid');
@@ -364,13 +315,9 @@ try {
   done('Customer search stays in a private request body, never the URL');
   done('Operational filters and sorting, reporting range and grouping; no chart rendered without real data');
   await page.setViewportSize({ width: 360, height: 800 });
-  await nav('/importer');
-  for (let i = 1; i <= 8; i++) {
-    await label('Workflow step').selectOption(String(i));
-    await expect(page).toHaveURL(new RegExp(`step=${i}`));
-    await layout();
-    await audit(`Mobile import step ${i}`);
-  }
+  await nav('/products');
+  await layout();
+  await audit('Mobile products')
   await nav('/settings');
   for (const k of [
     'Store identity',
@@ -398,7 +345,7 @@ try {
   assert.match(await (await c.request.get('/robots.txt')).text(), /Disallow: \/admin/);
   if (capture) {
     await page.setViewportSize({ width: 1440, height: 960 });
-    await nav('/importer?step=4');
+    await nav('/products');
     await ready();
     await snap('desktop-five-frames');
   }

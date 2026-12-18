@@ -84,7 +84,7 @@ function Index<T>({
   noun?: string;
   privateQuery?: (q: ListQuery) => Promise<void>;
 } & ListProps<T>) {
-  const base = `/admin/${kind === 'imports' ? 'importer' : kind}`;
+  const base = `/admin/${kind}`;
   return (
     <section className="ad-panel ad-index">
       <PanelHead title={title}>
@@ -152,7 +152,6 @@ export function ProductsIndex({ data, query }: ListProps<ProductRow>) {
         title="Products"
         description="Edit listings, organise your collection and control what is published."
       >
-        <ALink href="/admin/importer">Import a Kurti</ALink>
         <ALink href="/admin/products/new" primary>
           Add product
         </ALink>

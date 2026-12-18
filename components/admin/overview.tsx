@@ -12,7 +12,6 @@ import {
   PackageOpen,
   Plus,
   ReceiptText,
-  ScanLine,
   ShoppingBag,
   Wallet,
 } from 'lucide-react';
@@ -54,10 +53,10 @@ function Metrics({
 const quicks = [
   { label: 'Add product', note: 'Build a listing', href: '/admin/products/new', icon: Plus, tone: 'sage' },
   {
-    label: 'Import a Kurti',
-    note: 'Open import studio',
-    href: '/admin/importer',
-    icon: ScanLine,
+    label: 'Manage products',
+    note: 'Edit catalogue',
+    href: '/admin/products',
+    icon: ShoppingBag,
     tone: 'rose',
   },
   {
@@ -132,12 +131,7 @@ export function Overview({ data, days }: { data: Read<Dashboard>; days: number }
             icon: PackageOpen,
             tone: 'rose',
           },
-          {
-            label: 'Imports for approval',
-            value: s ? String(s.importsPending) : null,
-            icon: ScanLine,
-            tone: 'sage',
-          },
+
         ]}
       />
       <div className="ad-dashgrid">

@@ -11,7 +11,6 @@ import {
   type Costs,
   type Draft,
   type Photo,
-  type FeedReview,
 } from '@/lib/admin/models';
 import { commercePrice, contribution, minor } from '@/lib/admin/rules';
 import { money } from '@/lib/shop';
@@ -598,7 +597,7 @@ export function MediaEditor({
     </div>
   );
 }
-export function ListingPreview({ d, reviews = [] }: { d: Draft; reviews?: FeedReview[] }) {
+export function ListingPreview({ d }: { d: Draft }) {
   return (
     <div className="ad-preview">
       <div className="ad-preview-art">
@@ -640,14 +639,7 @@ export function ListingPreview({ d, reviews = [] }: { d: Draft; reviews?: FeedRe
               </div>
             ))}
         </dl>
-        {reviews
-          .filter((r) => r.approved && r.permission === 'granted')
-          .map((r) => (
-            <blockquote key={r.id}>
-              {r.rating}/5 · {r.body}
-              <footer>Authorised source: {r.source}</footer>
-            </blockquote>
-          ))}
+
       </div>
     </div>
   );
