@@ -38,22 +38,30 @@ export async function GET(req: Request) {
       try {
         const u = new URL(secret('DATABASE_URL'));
         const user = decodeURIComponent(u.username);
+        // Determine actual PG role via current_user, not URL username (pooler suffix stripped)
+        let curUser = user;
+        try { const cu = await db().unsafe(`select current_user as cu`); curUser = (cu as any)[0]?.cu || user; out.curUserDetected=curUser; } catch {}
         try {
-          await db().unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
-          out.grantAttempt = `granted to ${user} via pooler`;
+          await db().unsafe(`GRANT "paradelle_runtime" TO "${curUser.replaceAll('"','""')}"`);
+          out.grantAttempt = `granted to ${curUser} via pooler (url user ${user})`;
         } catch(e:any){
-          // fallback via direct postgres host
+          // fallback via direct postgres host (supabase_admin owns roles)
           try {
             const pw = decodeURIComponent(u.password);
-            const ref = user.includes('.') ? user.split('.').pop() : 'unknown';
+            const ref = user.includes('.') ? user.split('.').pop() : u.hostname.split('.')[0].replace('aws-1-','').split('.')[0];
+            // Try postgres on direct host first
             const directUrl = `postgresql://postgres:${encodeURIComponent(pw)}@db.${ref}.supabase.co:5432/postgres`;
             const postgres = (await import('postgres')).default;
             const direct = postgres(directUrl, { ssl:{ rejectUnauthorized:false }, max:1, connect_timeout:8 });
-            await direct.unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
+            // Need to know actual role on direct host: likely 'postgres' as well
+            try { await direct.unsafe(`GRANT "paradelle_runtime" TO "${curUser.replaceAll('"','""')}"`); out.grantAttempt=`granted to ${curUser} via direct db.${ref} as postgres`; } catch(inner2:any){
+              // try supabase_admin
+              await direct.unsafe(`GRANT "paradelle_runtime" TO "postgres"`);
+              out.grantAttempt=`granted to postgres via direct fallback ${inner2.message}`;
+            }
             await direct.end({timeout:1});
-            out.grantAttempt = `granted to ${user} via direct db.${ref}`;
           } catch(inner:any){
-            out.grantAttempt=`failed ${e.message} code=${e.code||''} fallback ${inner.message}`;
+            out.grantAttempt=`failed ${e.message} code=${e.code||''} fallback ${inner.message} curUser=${curUser}`;
           }
         }
         try { await db().unsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='paradelle_app') THEN CREATE ROLE paradelle_app NOLOGIN NOINHERIT; GRANT paradelle_runtime TO paradelle_app; END IF; END $$;`); out.grantParadelleApp='ok'; } catch(e:any){ out.grantParadelleApp=e.message.slice(0,200); }
