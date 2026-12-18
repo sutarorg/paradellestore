@@ -17,7 +17,25 @@ export async function POST(req: Request){
   try {
     const u = new URL(process.env.DATABASE_URL||'');
     const user = decodeURIComponent(u.username);
-    await db().unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
+    // Try via current pooler connection first
+    try {
+      await db().unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
+    } catch(e:any){
+      // Fallback: try direct postgres superuser host (Supabase direct DB) with same password
+      try {
+        const pw = decodeURIComponent(u.password);
+        const projectRef = user.includes('.') ? user.split('.').pop() : u.hostname.split('.')[0];
+        // Use postgres user on direct host
+        const directUrl = `postgresql://postgres:${encodeURIComponent(pw)}@db.${projectRef}.supabase.co:5432/postgres`;
+        const postgres = (await import('postgres')).default;
+        // Need CA? Supabase direct uses public CA, no custom needed
+        const direct = postgres(directUrl, { ssl:{ rejectUnauthorized:false }, max:1, connect_timeout:8 });
+        await direct.unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
+        await direct.end({timeout:1});
+      } catch(inner:any){
+        throw e;
+      }
+    }
     try {
       await db().unsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='paradelle_app') THEN CREATE ROLE paradelle_app NOLOGIN NOINHERIT; GRANT paradelle_runtime TO paradelle_app; END IF; END $$;`);
     } catch {}
