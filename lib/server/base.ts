@@ -29,6 +29,9 @@ const SUPABASE_ROOT_CA = `-----BEGIN CERTIFICATE-----
 MIIDxDCCAqygAwIBAgIUbLxMod62P2ktCiAkxnKJwtE9VPYwDQYJKoZIhvcNAQEL
 BQAwazELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5l
 dyBDYXN0bGUxFTATBgNVBAoMDFN1cGFiYXNlIEluYzEeMBwGA1UEAwwVU3VwYWJh
+c2UgUm9vdCAyMDIxIENBMB4XDTIxMDQyODEwNTY1M1oXDTMxMDQyNjEwNTY1M1ow
+azELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5l
+dyBDYXN0bGUxFTATBgNVBAoMDFN1cGFiYXNlIEluYzEeMBwGA1UEAwwVU3VwYWJh
 c2UgUm9vdCAyMDIxIENBMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqQXW
 QyHOB+qR2GJobCq/CBmQ40G0oDmCC3mzVnn8sv4XNeWtE5XcEL0uVih7Jo4Dkx1Q
 DmGHBH1zDfgs2qXiLb6xpw/CKQPypZW1JssOTMIfQppNQ87K75Ya0p25Y3ePS2t2
@@ -51,17 +54,34 @@ export function db() {
   if (!pool) {
     const url = secret('DATABASE_URL');
     const u = new URL(url);
-    pool = postgres(url, {
+    // Strip ssl query params that would override explicit ssl config
+    const cleanUrl = (() => {
+      try {
+        const tmp = new URL(url);
+        for (const k of [...tmp.searchParams.keys()]) if (k.toLowerCase().startsWith('ssl')) tmp.searchParams.delete(k);
+        return tmp.toString();
+      } catch { return url; }
+    })();
+    const isPooler = u.hostname.includes('pooler.supabase.com');
+    const caPem = process.env.DATABASE_CA_PEM ? process.env.DATABASE_CA_PEM.replaceAll('\\n', '\n') : SUPABASE_ROOT_CA;
+    // Validate PEM looks like cert
+    const looksPEM = caPem.includes('BEGIN CERTIFICATE');
+    pool = postgres(cleanUrl, {
       max: 3,
       prepare: false,
       idle_timeout: 15,
       connect_timeout: 5,
       ssl: ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
         ? false
-        : {
-            rejectUnauthorized: true,
-            ca: process.env.DATABASE_CA_PEM ? process.env.DATABASE_CA_PEM.replaceAll('\\n', '\n') : SUPABASE_ROOT_CA,
-          },
+        : isPooler
+          ? {
+              rejectUnauthorized: true,
+              ca: looksPEM ? caPem : SUPABASE_ROOT_CA,
+            }
+          : {
+              rejectUnauthorized: true,
+              ca: process.env.DATABASE_CA_PEM ? process.env.DATABASE_CA_PEM.replaceAll('\\n', '\n') : undefined,
+            },
       onnotice: () => {},
       connection: { application_name: 'paradelle', statement_timeout: 12000 },
     });
