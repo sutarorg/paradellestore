@@ -38,10 +38,26 @@ export async function GET(req: Request) {
       try {
         const u = new URL(secret('DATABASE_URL'));
         const user = decodeURIComponent(u.username);
-        await db().unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
-        out.grantAttempt = `granted to ${user}`;
-        try { await db().unsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='paradelle_app') THEN CREATE ROLE paradelle_app NOLOGIN NOINHERIT; GRANT paradelle_runtime TO paradelle_app; END IF; END $$;`); out.grantParadelleApp='ok'; } catch(e:any){ out.grantParadelleApp=e.message; }
-      } catch(e:any){ out.grantAttempt=`failed ${e.message} code=${e.code||''}`; }
+        try {
+          await db().unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
+          out.grantAttempt = `granted to ${user} via pooler`;
+        } catch(e:any){
+          // fallback via direct postgres host
+          try {
+            const pw = decodeURIComponent(u.password);
+            const ref = user.includes('.') ? user.split('.').pop() : 'unknown';
+            const directUrl = `postgresql://postgres:${encodeURIComponent(pw)}@db.${ref}.supabase.co:5432/postgres`;
+            const postgres = (await import('postgres')).default;
+            const direct = postgres(directUrl, { ssl:{ rejectUnauthorized:false }, max:1, connect_timeout:8 });
+            await direct.unsafe(`GRANT "paradelle_runtime" TO "${user.replaceAll('"','""')}"`);
+            await direct.end({timeout:1});
+            out.grantAttempt = `granted to ${user} via direct db.${ref}`;
+          } catch(inner:any){
+            out.grantAttempt=`failed ${e.message} code=${e.code||''} fallback ${inner.message}`;
+          }
+        }
+        try { await db().unsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='paradelle_app') THEN CREATE ROLE paradelle_app NOLOGIN NOINHERIT; GRANT paradelle_runtime TO paradelle_app; END IF; END $$;`); out.grantParadelleApp='ok'; } catch(e:any){ out.grantParadelleApp=e.message.slice(0,200); }
+      } catch(e:any){ out.grantAttempt=`failed outer ${e.message} code=${e.code||''}`; }
     }
     try {
       await tx(async s => {
