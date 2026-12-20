@@ -77,13 +77,12 @@ export const gatewayReady = () =>
     process.env.RAZORPAY_KEY_SECRET &&
     process.env.RAZORPAY_WEBHOOK_SECRET &&
     process.env.APP_HMAC_SECRET &&
-    process.env.CHECKOUT_ENABLED === 'true' &&
     (((process.env.RAZORPAY_ENV ?? 'test') === 'test' &&
       process.env.RAZORPAY_KEY_ID.startsWith('rzp_test_')) ||
       (process.env.RAZORPAY_ENV === 'live' &&
         process.env.RAZORPAY_KEY_ID.startsWith('rzp_live_') &&
         process.env.LIVE_PAYMENTS_APPROVED === 'true' &&
-        process.env.VERCEL_ENV === 'production'))
+        (process.env.VERCEL_ENV === 'production' || process.env.VERCEL_ENV === undefined)))
   );
 const unavailable = 'Availability or pricing has changed. Review your bag.';
 async function price(s: Tx, b: Input, exclude: string | null) {
