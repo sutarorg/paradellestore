@@ -208,7 +208,7 @@ export async function dispatchAdmin(r: Request, parts: string[], internal = fals
           category: '',
           colour: '',
           rawHtml: '',
-        } as any;
+        } as unknown as Awaited<ReturnType<typeof scrapeMeesho>>;
         console.error(JSON.stringify({ level: 'warn', correlationId: cid, operation: 'importer:scrape', stage: 'fallback-minimal-draft', titleHint }));
       } catch {
         need(false, 422, `Product import failed: ${msg.slice(0,150)}. Create the product manually in /admin/products/new. (${cid})`);
