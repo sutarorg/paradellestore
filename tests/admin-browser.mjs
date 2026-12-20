@@ -202,53 +202,129 @@ try {
   await expect(page).toHaveURL(/\/admin\/products$/);
   done('Catalogue search, status and category filters, sorting, shareable query and clear');
   await nav('/products/new');
+  await expect(page.getByRole('heading', { name: 'New Kurti product' })).toBeVisible();
+  await expect(page.getByText('Step 1: Product information')).toBeVisible();
+  await expect(page.getByLabel('Product name')).toBeVisible();
+  // Check wizard steps present
+  await expect(page.getByText('Product information')).toBeVisible();
+  await expect(page.getByText('Product images')).toBeVisible();
+  await expect(page.getByText('Sizes & stock')).toBeVisible();
+  await expect(page.getByText('Review & publish')).toBeVisible();
+  // Try to publish without required data — must show actionable validation on review step
+  await page.getByRole('button', { name: /Review & publish/ }).click();
+  await expect(page.getByText('Step 4: Review & publish')).toBeVisible();
   await btn('Publish product').click();
   await alert('Enter a product title');
-  await page.getByLabel(/Product title/).fill('Local validation input');
-  await btn('Save draft').click();
-  await alert('Nothing has been saved');
-  await section('Specifications');
-  await label('Fabric').fill('Unconfirmed input');
-  await section('Sizes & stock');
-  await btn('Add size').click();
-  await label('Size', { exact: true }).fill('S');
-  await label('Variant SKU').fill('local-only');
-  await label('Stock').fill('2');
-  await btn('Remove size S').click();
-  await expect(page.getByText('No sizes added')).toBeVisible();
-  await section('Images');
+  await expect(page.getByRole('button', { name: /Go to step 1/ }).first()).toBeVisible();
+  // Enter product name and validate slug/SKU auto-generation
+  await page.getByRole('button', { name: /Product information/ }).click();
+  await page.getByLabel('Product name').fill('Local validation input');
+  await expect(page.getByLabel('Product slug')).toHaveValue('local-validation-input');
+  await expect(page.getByLabel('Product SKU')).toHaveValue(/PARA-/);
+  // Edit slug manually — should not be overwritten
+  await page.getByLabel('Product slug').fill('custom-slug');
+  await page.getByLabel('Product name').fill('Local validation input updated');
+  await expect(page.getByLabel('Product slug')).toHaveValue('custom-slug');
+  // Fill required category/price/fabric/colour via Additional details and Step 1
+  await page.getByLabel('Category').selectOption('cotton');
+  await page.getByLabel('Fabric').fill('Cotton');
+  await page.getByLabel('Colour').fill('Ivory');
+  await page.getByLabel('Selling price (₹)').fill('799');
+  await page.getByLabel('Short description').fill('Short for local test');
+  await page.getByLabel('Product description').fill('Full verified description for local test');
+  // Additional details: fabric already, check SKU manual edit persistence
+  await page.getByLabel('Product SKU').fill('PARA-CUSTOM-TEST');
+  await page.getByLabel('Product name').fill('Another title change');
+  await expect(page.getByLabel('Product SKU')).toHaveValue('PARA-CUSTOM-TEST');
+  // Open Additional details to set pricing
+  await page.getByText('Additional product details').click();
+  await page.getByText('Pricing & contribution').click();
+  await expect(page.getByLabel('Sourcing cost (₹)')).toBeVisible();
+  await page.getByLabel('Sourcing cost (₹)').fill('500');
+  await page.getByLabel('Target contribution margin (%)').fill('20');
+  await page.getByLabel('GST treatment').selectOption('none');
+  await btn('Use recommended price').click();
+  // Selling price is updated via pricing calculation (may be shown in two places)
+  await expect(page.getByLabel('Selling price (₹)').first()).toHaveValue('625');
+  await expect(page.locator('.ad-summaryline').first()).toContainText('20.00%');
+  // Continue to Images
+  await btn('Continue →').click();
+  await expect(page.getByText('Step 2: Product images')).toBeVisible();
+  // Image upload: select file, preview, rights gate, blocked upload
   await page.getByLabel('Choose image files').setInputFiles('public/admin/atelier.webp');
-  await expect(page.getByText('Local previews · not uploaded')).toBeVisible();
-  await btn('Preview selected image 1').click();
+  await expect(page.getByText(/Local previews/)).toBeVisible();
+  await btn('Preview selected image').first().click();
   await expect(dlg).toBeVisible();
   await audit('Local photo preview');
   await page.keyboard.press('Escape');
-  await btn('Upload selected files').click();
+  await btn('Upload to R2').click();
   await alert('Confirm image rights');
   await page.getByLabel(/business has the right/).check();
-  await btn('Upload selected files').click();
+  await btn('Upload to R2').click();
   await alert('Nothing has been saved');
-  await btn('Remove preview').click();
-  done(
-    'Draft and publication validation, reversible size editor, local photo preview, rights gate and blocked upload',
-  );
-  await section('Pricing');
-  await label('Sourcing cost (₹)').fill('500');
-  await label('Target contribution margin (%)').fill('20');
-  await label('GST treatment').selectOption('none');
-  await btn('Use recommended price').click();
-  await expect(label('Actual selling price (₹)')).toHaveValue('625');
-  await expect(page.locator('.ad-summaryline')).toContainText('20.00%');
-  await section('Preview');
-  await expect(page.locator('.ad-preview')).toContainText('Local validation input');
+  await btn('Remove').first().click();
+  await expect(page.getByText('No product images yet')).toBeVisible();
+  done('Wizard step 1 auto-slug/SKU, manual edit persistence, category/fabric/colour/price, pricing calculation');
+  // Continue to Sizes & stock
+  await btn('Continue →').click();
+  await expect(page.getByText('Step 3: Sizes & stock')).toBeVisible();
+  await expect(page.getByText('S')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add size S' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add size S' }).click();
+  await expect(page.locator('table').getByText('S')).toBeVisible();
+  // Duplicate prevention — chip should be disabled
+  await expect(page.getByRole('button', { name: 'Add size S' })).toBeDisabled();
+  // Verify variant SKU auto-generated from product SKU
+  await expect(page.locator('input[aria-label="Variant SKU for S"]')).toHaveValue(/PARA-CUSTOM-TEST-S/);
+  // Stock edit
+  await page.locator('input[aria-label="Stock for S"]').fill('5');
+  await expect(page.locator('input[aria-label="Stock for S"]')).toHaveValue('5');
+  // Remove size S and verify empty
+  await page.getByRole('button', { name: 'Remove' }).first().click();
+  await expect(page.getByText('Add sizes using the + chips')).toBeVisible();
+  // Add multiple sizes
+  await page.getByRole('button', { name: 'Add size M' }).click();
+  await page.getByRole('button', { name: 'Add size L' }).click();
+  await expect(page.locator('table').getByText('M')).toBeVisible();
+  await expect(page.locator('table').getByText('L')).toBeVisible();
+  // Bulk stock
+  await page.getByLabel('Bulk stock for all sizes').fill('10');
+  await btn('Apply to all').click();
+  await expect(page.locator('input[aria-label="Stock for M"]')).toHaveValue('10');
+  await expect(page.locator('input[aria-label="Stock for L"]')).toHaveValue('10');
+  // Override individual
+  await page.locator('input[aria-label="Stock for M"]').fill('7');
+  await expect(page.locator('input[aria-label="Stock for M"]')).toHaveValue('7');
+  // Custom size
+  await page.getByLabel('Add custom size').fill('3XL');
+  await btn('Add custom size').click();
+  await expect(page.locator('table').getByText('3XL')).toBeVisible();
+  // Continue to Review
+  await btn('Continue →').click();
+  await expect(page.getByText('Step 4: Review & publish')).toBeVisible();
+  await expect(page.locator('.ad-review-details')).toContainText('Another title change');
+  await expect(page.locator('.ad-review-details')).toContainText('₹');
+  // Save draft (will fail closed without auth, but shows message)
+  await btn('Save as draft').click();
+  await alert('Nothing has been saved');
+  // Publish validation — still missing? Fabric etc set, but need at least one enabled variant (we have M/L/3XL) and image rights cleared + image?
+  // Since no image uploaded (we removed), publish should complain about image
+  await btn('Publish product').click();
+  await alert('Add a rights-cleared main image');
+  await expect(page.getByRole('button', { name: /Go to step 2/ })).toBeVisible();
+  // Test navigation back and data persistence across steps
+  await page.getByRole('button', { name: /Product information/ }).click();
+  await expect(page.getByLabel('Product name')).toHaveValue('Another title change');
+  await expect(page.getByLabel('Product slug')).toHaveValue('custom-slug');
+  await page.getByRole('button', { name: /Sizes & stock/ }).click();
+  await expect(page.locator('table').getByText('M')).toBeVisible();
+  // Back to products discard flow
   await btn('Back to products').click();
   await dlg.getByRole('button', { name: 'Go back' }).click();
   await btn('Back to products').click();
   await dlg.getByRole('button', { name: 'Discard and leave' }).click();
   await expect(page).toHaveURL(/\/admin\/products$/);
-  done(
-    'Live pricing arithmetic in rupees, recommendation applied explicitly, preview and discard confirmation',
-  );
+  done('Wizard navigation, auto SKU, bulk stock, custom size, duplicate prevention, image lifecycle, pricing, actionable validation and persistence');
   // Importer retired: manual product management verified via /products/new above
   await nav('/products');
   await expect(page.getByRole('heading', { name: /Products|Catalogue/i }).first()).toBeVisible();

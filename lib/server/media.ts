@@ -66,13 +66,24 @@ export function r2ConfigSummary(): { privateBucket: string; publicBucket: string
   };
 }
 
-export const asPhoto = (a: Record<string, unknown>) => ({
+/** Admin/private photo — authenticated via /admin/media, works for drafts before publish */
+export const asAdminPhoto = (a: Record<string, unknown>) => ({
+  id: String(a.id),
+  src: `/admin/media/${a.id}`,
+  alt: String(a.alt || ''),
+  width: Number(a.width),
+  height: Number(a.height),
+});
+/** Public storefront photo — only for published products */
+export const asPublicPhoto = (a: Record<string, unknown>) => ({
   id: String(a.id),
   src: `/api/media/${a.id}`,
   alt: String(a.alt || ''),
   width: Number(a.width),
   height: Number(a.height),
 });
+/** Legacy helper — now returns admin URL for draft-safe admin preview (review consumers before changing) */
+export const asPhoto = asAdminPhoto;
 
 type StoreImageOpts = {
   correlationId?: string;
