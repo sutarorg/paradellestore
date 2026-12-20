@@ -13,7 +13,9 @@ import {
   submitReview,
 } from './checkout';
 import { publicList, categories, publishedReviews } from './catalogue';
+import { saveProduct } from './catalogue';
 import { storeImage, deliverImage } from './media';
+import { scrapeMeesho, draftFromMeesho } from './meesho';
 import { maintain, runOne } from './worker';
 import {
   secret,
@@ -156,6 +158,41 @@ export async function dispatchAdmin(r: Request, parts: string[], internal = fals
     return respond(await readStudio(v, parts, rawQuery(r)));
   }
   await limit('staff-write', v.id, 150, 60);
+  if (k === 'importer' && verb === 'POST') {
+    const previewOnly = new URL(r.url).searchParams.get('preview') === '1';
+    const payload = await body(r, 16384);
+    const rawUrl = typeof (payload as { url?: unknown })?.url === 'string' ? String((payload as { url?: string }).url).trim() : '';
+    const { meeshoUrl } = await import('../admin/rules');
+    need(meeshoUrl(rawUrl), 422, 'Use a valid Meesho link like https://www.meesho.com/anarkali/p/614mbf');
+    // catalogue permission already checks via limit, but ensure
+    await tx((s) => grants(s, v.id, ['catalogue']));
+    const data = await scrapeMeesho(rawUrl);
+    if (previewOnly) return respond({ ...data, rawHtml: undefined }, 200);
+    const { draft } = draftFromMeesho(data);
+    // try to import up to 3 images
+    const photos: { id: string; src: string; alt: string; width: number; height: number }[] = [];
+    for (const imgUrl of data.images.slice(0, 3)) {
+      try {
+        const ir = await fetch(imgUrl, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!ir.ok) continue;
+        const buf = Buffer.from(await ir.arrayBuffer());
+        if (buf.length < 12 || buf.length > 4 * 1024 * 1024) continue;
+        const ct = ir.headers.get('content-type') || undefined;
+        const ph = await storeImage(buf, 'product', v, data.title.slice(0, 120), false, ct || undefined);
+        photos.push(ph);
+      } catch {}
+    }
+    draft.images = photos as never[];
+    // allow draft without images or with partial
+    const created = await tx(async (s) => {
+      await grants(s, v.id, ['catalogue']);
+      return saveProduct(s, v, draft as never, null, 'draft');
+    });
+    return respond({ id: created.id, slug: draft.slug, title: draft.title, images: photos.length, preview: { ...data, rawHtml: undefined } }, 201);
+  }
   if (k === 'media' && verb === 'POST') {
     const buffer = await boundedBytes(r, 4400000);
     const form = await new Response(buffer, {
