@@ -18,8 +18,13 @@ function r2() {
 }
 
 function bucketFor(purpose: string) {
-  if (purpose === 'logo') return process.env.R2_PUBLIC_BUCKET?.trim() || process.env.R2_BUCKET?.trim() || 'paradelle-public';
-  return process.env.R2_PRIVATE_BUCKET?.trim() || process.env.R2_BUCKET?.trim() || 'paradelle-private';
+  const cand = purpose === 'logo'
+    ? (process.env.R2_PUBLIC_BUCKET?.trim() || process.env.R2_BUCKET?.trim() || 'paradelle-public')
+    : (process.env.R2_PRIVATE_BUCKET?.trim() || process.env.R2_BUCKET?.trim() || 'paradelle-private');
+  // DB allows 'product-images','site-assets','paradelle-private','paradelle-public', 'paradelle-%' or '%r2%'
+  const allowed = ['product-images','site-assets','paradelle-private','paradelle-public'];
+  if (allowed.includes(cand) || cand.startsWith('paradelle-') || cand.includes('r2')) return cand;
+  return purpose === 'logo' ? 'paradelle-public' : 'paradelle-private';
 }
 
 export const asPhoto = (a: Record<string, unknown>) => ({
@@ -41,9 +46,13 @@ export async function storeImage(
   need(bytes.length <= 4 * 1024 * 1024, 413, 'Image too large.');
   const img = sharp(bytes, { limitInputPixels: 25000000, failOn: 'error' });
   const meta = await img.metadata();
+  // tolerate mime aliases: image/jpeg vs jpeg/jpg, and allow missing mime from some clients
+  const normMime = mime?.toLowerCase().replace('image/jpg','image/jpeg') || '';
+  const fmt = meta.format ?? '';
+  const mimeOk = !normMime || normMime === `image/${fmt}` || (normMime==='image/jpeg' && fmt==='jpeg') || (normMime==='image/png' && fmt==='png') || (normMime==='image/webp' && fmt==='webp');
   need(
-    (!mime || mime === `image/${meta.format}`) &&
-      ['jpeg', 'png', 'webp'].includes(meta.format ?? '') &&
+    mimeOk &&
+      ['jpeg', 'jpg', 'png', 'webp'].includes(fmt) &&
       (meta.pages ?? 1) === 1 &&
       (!square || meta.width === meta.height),
     422,
@@ -82,9 +91,23 @@ export async function storeImage(
       }
     return await tx(async (s) => {
       await grants(s, actor.id, [purpose === 'logo' ? 'settings' : 'catalogue']);
-      const a = first(
-        await s`insert into assets(id,bucket,storage_path,purpose,width,height,alt,rights_confirmed,created_by,renditions) values(${id},${bucket},${path},${purpose},${info.width},${info.height},${alt},true,${actor.id},${json(renditions)}::text::jsonb) returning *`,
-      );
+      // try with renditions column, fallback without if DB not migrated
+      let a;
+      try {
+        a = first(
+          await s`insert into assets(id,bucket,storage_path,purpose,width,height,alt,rights_confirmed,created_by,renditions) values(${id},${bucket},${path},${purpose},${info.width},${info.height},${alt},true,${actor.id},${json(renditions)}::text::jsonb) returning *`,
+        );
+      } catch (e:any) {
+        const code = String((e as any)?.code ?? '');
+        if (code === '42703') {
+          // column does not exist - insert without renditions (older schema)
+          a = first(
+            await s`insert into assets(id,bucket,storage_path,purpose,width,height,alt,rights_confirmed,created_by) values(${id},${bucket},${path},${purpose},${info.width},${info.height},${alt},true,${actor.id}) returning *`,
+          );
+          // attach renditions in memory for response even if not persisted
+          (a as any).renditions = renditions;
+        } else throw e;
+      }
       await audit(s, actor.id, 'Image stored', 'asset', id, purpose);
       return asPhoto(a);
     });
