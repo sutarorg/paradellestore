@@ -14,8 +14,11 @@ const config: NextConfig = {
   allowedDevOrigins: ['*.e2b.app'],
   devIndicators: false,
   poweredByHeader: false,
+  compress: true,
   experimental: {
     cpus: 2,
+    optimizePackageImports: ['lucide-react', '@aws-sdk/client-s3', 'zod', '@supabase/supabase-js'],
+    staleTimes: { dynamic: 30, static: 180 },
     serverActions: { bodySizeLimit: '6mb', allowedOrigins: previewHost ? [previewHost] : [] },
   },
   images: {
@@ -23,6 +26,8 @@ const config: NextConfig = {
     deviceSizes: [360, 430, 640, 768, 1024, 1280, 1536, 1920],
     imageSizes: [64, 96, 128, 192, 256, 384],
     formats: ['image/webp'],
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+    qualities: [75, 85, 90],
   },
   async headers() {
     return [
@@ -39,6 +44,18 @@ const config: NextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
+      },
+      {
+        source: '/_next/static/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/editorial/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/api/media/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, immutable' }],
       },
       {
         source: '/admin/:path*',

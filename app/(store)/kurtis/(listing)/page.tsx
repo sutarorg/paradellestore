@@ -9,6 +9,7 @@ import { getListing } from '@/lib/gateway';
 import { categories } from '@/lib/content';
 import { parseQuery, queryHref, type Params } from '@/lib/shop';
 import { pageMeta } from '@/lib/seo';
+export const revalidate = 60;
 function titleFor(q: ReturnType<typeof parseQuery>) {
   return q.q
     ? 'Search results'
@@ -65,8 +66,8 @@ export default async function Collection({ searchParams }: { searchParams: Promi
       </div>
       {items.length > 0 ? (
         <div className="product-grid">
-          {items.map((p) => (
-            <ProductCard key={p.slug} product={p} />
+          {items.map((p, i) => (
+            <ProductCard key={p.slug} product={p} eager={i < 4} />
           ))}
         </div>
       ) : (

@@ -47,8 +47,8 @@ function MerchShelf({
       </div>
       {products.length ? (
         <div className="product-grid">
-          {products.slice(0, 4).map((p) => (
-            <ProductCard key={p.slug} product={p} />
+          {products.slice(0, 4).map((p, i) => (
+            <ProductCard key={p.slug} product={p} eager={i < 2} />
           ))}
         </div>
       ) : (
@@ -88,6 +88,8 @@ export default async function Home() {
                       height={256}
                       alt={c.alt}
                       sizes="(max-width:639px) 68px,(max-width:900px) 100px, 150px"
+                      loading="eager"
+                      priority
                     />
                   </span>
                 </span>

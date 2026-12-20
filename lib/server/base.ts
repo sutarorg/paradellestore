@@ -67,10 +67,11 @@ export function db() {
     // Validate PEM looks like cert
     const looksPEM = caPem.includes('BEGIN CERTIFICATE');
     pool = postgres(cleanUrl, {
-      max: 3,
+      max: 10,
       prepare: false,
-      idle_timeout: 15,
-      connect_timeout: 5,
+      idle_timeout: 10,
+      max_lifetime: 60 * 10,
+      connect_timeout: 3,
       ssl: ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
         ? false
         : isPooler

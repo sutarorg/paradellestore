@@ -4,7 +4,7 @@ import { ArrowUpRight } from 'lucide-react';
 import type { ProductTile } from '@/lib/contracts';
 import { discount, money } from '@/lib/shop';
 import { WishButton } from './wish-button';
-export function ProductCard({ product: p }: { product: ProductTile }) {
+export function ProductCard({ product: p, eager }: { product: ProductTile; eager?: boolean }) {
   return (
     <article
       className="product-card"
@@ -19,6 +19,9 @@ export function ProductCard({ product: p }: { product: ProductTile }) {
             alt={p.images[0].alt}
             fill
             sizes="(max-width: 639px) 46vw, (max-width: 1099px) 30vw, 22vw"
+            loading={eager ? 'eager' : 'lazy'}
+            priority={!!eager}
+            fetchPriority={eager ? 'high' : 'low'}
           />
         </Link>
         {(p.newArrival || p.bestseller) && (
