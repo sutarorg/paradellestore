@@ -95,7 +95,7 @@ test('stock: simple input per size, bulk apply, override', () => {
   let d: Draft = { ...blankDraft(), title: 't', variants: [
     { id: '1', size: 'S', sku: 'SKU-S', stock: 0, enabled: true },
     { id: '2', size: 'M', sku: 'SKU-M', stock: 0, enabled: true },
-  ] as any };
+  ] as unknown as Draft['variants'] };
   // individual edit
   d.variants[0].stock = 5;
   assert.equal(d.variants[0].stock, 5);
@@ -111,7 +111,7 @@ test('stock: simple input per size, bulk apply, override', () => {
 });
 
 test('custom size control', () => {
-  const d: Draft = { ...blankDraft(), variants: [] as any };
+  const d: Draft = { ...blankDraft(), variants: [] as unknown as Draft['variants'] };
   const addCustom = (name: string, d: Draft) => {
     if (!name.trim()) throw new Error('Enter custom');
     if (d.variants.some((v) => v.size.toLowerCase() === name.toLowerCase())) throw new Error('duplicate');
@@ -125,7 +125,7 @@ test('custom size control', () => {
 test('preserving product data when moving between steps (client-side, no fetch)', () => {
   const initial: Draft = { ...blankDraft(), title: 'Kurti A', slug: 'kurti-a', sku: 'PARA-KURTIA-1111', category: 'anarkali', attrs: { ...blankDraft().attrs, fabric: 'Cotton', colour: 'Red' }, pricePaise: 79900, shortDescription: 'short', description: 'desc', variants: [{ id: 'v1', size: 'M', sku: 'PARA-KURTIA-1111-M', stock: 10, enabled: true } as never], images: [{ id: 'img1', src: '/admin/media/img1', alt: 'Kurti A', width: 800, height: 1000 } as Photo] };
   // Simulate navigation: step changes do not mutate draft
-  let draft = { ...initial };
+  const draft = { ...initial };
   // step 2 -> step 3 -> step 1, data should persist
   const step2 = { ...draft };
   const step3 = { ...step2, variants: [...step2.variants] };
