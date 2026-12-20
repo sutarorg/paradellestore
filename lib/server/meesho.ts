@@ -1,4 +1,4 @@
-import { z } from 'zod';
+// biome-ignore-all lint/suspicious/noAssignInExpressions lint/complexity/useLiteralKeys lint/suspicious/noExplicitAny lint/style/useTemplate lint/correctness/noUnusedVariables: meesho scraper - dynamic JSON, exec loops, template strings okay
 import { meeshoUrl } from '../admin/rules';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
@@ -44,8 +44,8 @@ export type MeeshoData = {
   rawHtml: string;
 };
 
-function extractJsonLd(html: string): any[] {
-  const out: any[] = [];
+function extractJsonLd(html: string): unknown[] {
+  const out: unknown[] = [];
   const re = /<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html))) {
@@ -58,7 +58,7 @@ function extractJsonLd(html: string): any[] {
   return out;
 }
 
-function extractNextData(html: string): any | null {
+function extractNextData(html: string): unknown | null {
   // __NEXT_DATA__ or __INITIAL_DATA__ or hydration
   const re1 = /<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i;
   const m1 = html.match(re1);
@@ -183,12 +183,13 @@ function findDetails(html: string): Record<string,string> {
   // Try to parse JSON-LD additionalProperty
   const jsonlds = extractJsonLd(html);
   for (const j of jsonlds) {
-    if (j.additionalProperty && Array.isArray(j.additionalProperty)) {
-      for (const p of j.additionalProperty) {
-        if (p.name && p.value) details[p.name.toLowerCase()] = String(p.value).slice(0,120);
+    const r = j as Record<string, unknown>;
+    if (Array.isArray(r.additionalProperty)) {
+      for (const p of r.additionalProperty as Record<string, unknown>[]) {
+        if (typeof p.name === 'string' && p.value) details[p.name.toLowerCase()] = String(p.value).slice(0,120);
       }
     }
-    if (j.description && typeof j.description === 'string' && !details['description']) {
+    if (typeof r.description === 'string' && !details['description']) {
       // don't store, used elsewhere
     }
   }
@@ -242,7 +243,8 @@ export async function scrapeMeesho(rawUrl: string): Promise<MeeshoData> {
   let title = '';
   const jsonlds = extractJsonLd(html);
   for (const j of jsonlds) {
-    if (j.name && typeof j.name === 'string' && j.name.length > 5) { title = cleanText(decodeHtml(j.name)); break; }
+    const r = j as Record<string, unknown>;
+    if (typeof r.name === 'string' && r.name.length > 5) { title = cleanText(decodeHtml(r.name)); break; }
   }
   if (!title) {
     const m = html.match(/<meta[^>]*property="og:title"[^>]*content="([^"]+)"/i) || html.match(/<meta[^>]*name="title"[^>]*content="([^"]+)"/i);
@@ -257,7 +259,8 @@ export async function scrapeMeesho(rawUrl: string): Promise<MeeshoData> {
   // Description
   let description = '';
   for (const j of jsonlds) {
-    if (j.description && typeof j.description === 'string') { description = cleanText(decodeHtml(j.description)); break; }
+    const r = j as Record<string, unknown>;
+    if (typeof r.description === 'string') { description = cleanText(decodeHtml(r.description)); break; }
   }
   if (!description) {
     const m = html.match(/<meta[^>]*name="description"[^>]*content="([^"]+)"/i) || html.match(/<meta[^>]*property="og:description"[^>]*content="([^"]+)"/i);

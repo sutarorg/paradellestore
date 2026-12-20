@@ -26,8 +26,10 @@ export async function GET(req: Request) {
       alter table shop.assets add column if not exists renditions jsonb not null default '{}';
     `);
     const [row] = await db().unsafe(`select conname from pg_constraint where conname='assets_bucket_check' limit 1`);
-    return Response.json({ ok: true, constraint: (row as any)?.conname || 'created' });
-  } catch (e: any) {
-    return Response.json({ ok: false, error: e.message, code: e.code }, { status: 500 });
+    return Response.json({ ok: true, constraint: (row as Record<string, unknown>)?.conname || 'created' });
+  } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+    const code = (e as { code?: string })?.code;
+    return Response.json({ ok: false, error: msg, code }, { status: 500 });
   }
 }

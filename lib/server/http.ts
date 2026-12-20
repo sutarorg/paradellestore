@@ -249,7 +249,7 @@ export async function dispatchAdmin(r: Request, parts: string[], internal = fals
 }
 export async function dispatch(r: Request, parts: string[]): Promise<Response> {
   try {
-    const [k, id, sub, extra] = parts;
+    const [k, id, sub] = parts;
     const path = parts.join('/'),
       ip = clientIP(r.headers),
       owner = cookie(r, guestCookie);

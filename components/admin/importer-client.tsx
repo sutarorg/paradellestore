@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/useTemplate lint/suspicious/noExplicitAny lint/performance/noImgElement lint/suspicious/noArrayIndexKey lint/suspicious/noAssignInExpressions lint/complexity/useLiteralKeys lint/complexity/useOptionalChain: importer preview UI - external images, dynamic data
 'use client';
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
