@@ -236,17 +236,12 @@ try {
   await page.getByLabel('Product SKU').fill('PARA-CUSTOM-TEST');
   await page.getByLabel('Product name').fill('Another title change');
   await expect(page.getByLabel('Product SKU')).toHaveValue('PARA-CUSTOM-TEST');
-  // Open Additional details to set pricing
+  // Open Additional details (pricing removed from wizard)
   await page.getByText('Additional product details').click();
-  await page.getByText('Pricing & contribution').click();
-  await expect(page.getByLabel('Sourcing cost (₹)')).toBeVisible();
-  await page.getByLabel('Sourcing cost (₹)').fill('500');
-  await page.getByLabel('Target contribution margin (%)').fill('20');
-  await page.getByLabel('GST treatment').selectOption('none');
-  await btn('Use recommended price').click();
-  // Selling price is updated via pricing calculation (may be shown in two places)
-  await expect(page.getByLabel('Selling price (₹)').first()).toHaveValue('625');
-  await expect(page.locator('.ad-summaryline').first()).toContainText('20.00%');
+  await expect(page.getByLabel('Tags')).toBeVisible();
+  await page.getByLabel('Tags').fill('kurti, rayon');
+  await expect(page.getByLabel('Tags')).toHaveValue('kurti, rayon');
+  await page.getByText('Additional product details').click();
   // Continue to Images
   await btn('Continue →').click();
   await expect(page.getByText('Step 2: Product images')).toBeVisible();

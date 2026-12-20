@@ -12,7 +12,6 @@ import { Field, Select } from './workbench';
 import { Modal } from '@/components/modal';
 import { money } from '@/lib/shop';
 import { attrs as attrKeys, attrNames } from '@/lib/admin/models';
-import { Pricing } from './product-fields';
 
 // ---------------------------------------------------------------------------
 // Helpers: slug, SKU, variants
@@ -579,19 +578,6 @@ export function ProductWizard({
                   <input type="checkbox" checked={draft.factsVerified} onChange={(e) => patchDraft({ factsVerified: e.target.checked })} />
                   I have checked listing and specifications against authorised source.
                 </label>
-                <div style={{ gridColumn: '1 / -1', marginTop: '12px' }}>
-                  <details className="ad-disclose">
-                    <summary>Pricing & contribution</summary>
-                    <div style={{ marginTop: '12px' }}>
-                      <Pricing
-                        value={draft.costs}
-                        set={(costs) => patchDraft({ costs })}
-                        price={draft.pricePaise}
-                        setPrice={(pricePaise) => patchDraft({ pricePaise })}
-                      />
-                    </div>
-                  </details>
-                </div>
               </div>
             </details>
           </div>

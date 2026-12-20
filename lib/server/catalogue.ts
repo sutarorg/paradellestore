@@ -138,14 +138,17 @@ export async function saveProduct(
   }
   if (publish) {
     const calc = commercePrice(d.costs);
-    need(
-      calc.ok &&
+    // Only enforce cost-base check when pricing is actually configured (commercePrice ok).
+    // Wizard no longer forces cost entry, so blank costs should not block publishing.
+    if (calc.ok) {
+      need(
         d.pricePaise &&
-        d.pricePaise >= calc.min &&
-        d.variants.every((v) => v.priceOverride == null || v.priceOverride >= calc.min),
-      422,
-      'Selling prices must cover the verified cost base.',
-    );
+          d.pricePaise >= calc.min &&
+          d.variants.every((v) => v.priceOverride == null || v.priceOverride >= calc.min),
+        422,
+        'Selling prices must cover the verified cost base.',
+      );
+    }
   }
   const id = ref?.id ?? crypto.randomUUID();
   if (ref) {
