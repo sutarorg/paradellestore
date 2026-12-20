@@ -303,6 +303,74 @@ export async function deliverImage(id: string, v?: Viewer, width?: string) {
   });
 }
 
+/** Delete a batch of assets from R2 (all renditions + original) and DB. Used for product delete & leaked image cleanup. */
+export async function deleteR2Objects(assets: { bucket: string; storage_path: string; renditions?: Record<string, string> | null }[]) {
+  if (!assets.length) return;
+  const byBucket = new Map<string, string[]>();
+  for (const a of assets) {
+    const bucket = (a.bucket || '').trim();
+    if (!bucket) continue;
+    const keys = [a.storage_path, ...Object.values(a.renditions || {})].filter(Boolean) as string[];
+    if (!keys.length) continue;
+    const list = byBucket.get(bucket) || [];
+    list.push(...keys);
+    byBucket.set(bucket, list);
+  }
+  const client = r2();
+  for (const [Bucket, Keys] of byBucket) {
+    // R2 DeleteObjects supports up to 1000 keys per request
+    for (let i = 0; i < Keys.length; i += 1000) {
+      const chunk = Keys.slice(i, i + 1000).map((Key) => ({ Key }));
+      try {
+        await client.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: chunk } }));
+      } catch (e) {
+        logDiagnostics(e, { operation: `deleteR2Objects:${Bucket}`, stage: `count:${chunk.length}` });
+        // Continue — DB cleanup still attempted; R2 orphan will be retried by cron
+      }
+    }
+  }
+}
+
+/** Find orphan assets (uploaded but not referenced in product_images or store logo). */
+export async function findOrphanAssets(
+  s: import('./base').Tx,
+  candidateIds?: string[],
+): Promise<{ id: string; bucket: string; storage_path: string; renditions: Record<string, string> | null }[]> {
+  if (candidateIds?.length) {
+    // Only those candidates that are truly orphan (not used elsewhere)
+    return (await s`
+      select a.id, a.bucket, a.storage_path, a.renditions
+      from shop.assets a
+      where a.id = any(${s.array(candidateIds)}::uuid[])
+        and a.id not in (select asset_id from shop.product_images)
+        and a.id not in (
+          select nullif(sections#>>'{identity,logo,id}','')::uuid
+          from shop.store_settings
+          where nullif(sections#>>'{identity,logo,id}','') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        )
+    `) as unknown as { id: string; bucket: string; storage_path: string; renditions: Record<string, string> | null }[];
+  }
+  // Leaked uploads older than 1h that were never attached
+  return (await s`
+    select a.id, a.bucket, a.storage_path, a.renditions
+    from shop.assets a
+    where a.purpose = 'product'
+      and a.created_at < now() - interval '1 hour'
+      and a.id not in (select asset_id from shop.product_images)
+  `) as unknown as { id: string; bucket: string; storage_path: string; renditions: Record<string, string> | null }[];
+}
+
+/** Delete orphan assets from R2 and DB. Returns deleted count. */
+export async function purgeOrphanAssets(
+  s: import('./base').Tx,
+  assets: { id: string; bucket: string; storage_path: string; renditions: Record<string, string> | null }[],
+) {
+  if (!assets.length) return 0;
+  await deleteR2Objects(assets);
+  await s`delete from shop.assets where id = any(${s.array(assets.map((a) => a.id))}::uuid[])`;
+  return assets.length;
+}
+
 /**
  * Required Cloudflare R2 CORS configuration (apply in Cloudflare dashboard):
  *

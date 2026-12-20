@@ -16,10 +16,12 @@ export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
   const { products } = await getSelection('detail', slug);
   const p = products.find((x) => x.slug === slug);
+  // SEO auto-sync: meta title = product name, meta description = product description (truncated to 155)
+  // Ignore legacy seoTitle/seoDescription — they are now derived from name/description for Google Shopping consistency.
   return p
     ? pageMeta(
-        p.seoTitle || p.name,
-        p.seoDescription || p.description.slice(0, 155),
+        p.name,
+        (p.description || '').slice(0, 155),
         `/kurtis/${slug}`,
         false,
         p.images[0].src,
@@ -172,9 +174,13 @@ export default async function ProductPage({ params }: Props) {
         value={{
           '@context': 'https://schema.org',
           '@type': 'Product',
+          // Google Shopping required: name = product name, description = product description, brand, image, offers
           name: p.name,
           description: p.description,
+          sku: (p as unknown as { id?: string }).id || p.slug,
+          mpn: (p as unknown as { id?: string }).id || p.slug,
           brand: { '@type': 'Brand', name: 'PARADELLE' },
+          category: p.style || p.categories[0],
           image: p.images.map((i) => new URL(i.src, site).href),
           color: p.colour,
           material: p.fabric,
@@ -184,7 +190,25 @@ export default async function ProductPage({ params }: Props) {
             priceCurrency: 'INR',
             price: (p.pricePaise / 100).toFixed(2),
             availability: `https://schema.org/${availability(p) ? 'InStock' : 'OutOfStock'}`,
+            itemCondition: 'https://schema.org/NewCondition',
+            seller: { '@type': 'Organization', name: 'PARADELLE' },
+            priceValidUntil: new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString().split('T')[0],
           },
+          ...(p.reviews.length
+            ? {
+                aggregateRating: {
+                  '@type': 'AggregateRating',
+                  ratingValue: (p.reviews.reduce((s, r) => s + r.rating, 0) / p.reviews.length).toFixed(1),
+                  reviewCount: p.reviews.length,
+                },
+                review: p.reviews.slice(0, 5).map((r) => ({
+                  '@type': 'Review',
+                  author: { '@type': 'Person', name: r.displayName },
+                  reviewRating: { '@type': 'Rating', ratingValue: String(r.rating), bestRating: '5' },
+                  reviewBody: r.body,
+                })),
+              }
+            : {}),
         }}
       />
     </div>

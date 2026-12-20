@@ -119,7 +119,16 @@ export const getListing = cache(async (raw: Params) => {
 });
 export async function sitemapRecords() {
   if (configuredDB())
-    return tx((s) => s`select slug,category from products where status='published' order by slug`);
+    return tx(
+      (s) =>
+        s`select p.slug,p.category,p.updated_at,p.published_at,(select '/api/media/'||asset_id from shop.product_images where product_id=p.id and image_order=0) as image from shop.products p where p.status='published' order by p.slug`,
+    );
   const { products } = await getCatalogue();
-  return products.map((p) => ({ slug: p.slug, category: p.categories[0] }));
+  return products.map((p) => ({
+    slug: p.slug,
+    category: p.categories[0],
+    updated_at: (p as unknown as { publishedAt?: string }).publishedAt ?? new Date().toISOString(),
+    published_at: (p as unknown as { publishedAt?: string }).publishedAt ?? new Date().toISOString(),
+    image: p.images[0]?.src ?? null,
+  }));
 }

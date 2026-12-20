@@ -116,7 +116,7 @@ export function ProductWizard({
   const handleTitleChange = useCallback((title: string) => {
     setDirty(true);
     setDraft((prev) => {
-      const next: Draft = { ...prev, title, factsVerified: false };
+      const next: Draft = { ...prev, title, factsVerified: false, seoTitle: title };
       if (!slugEdited) next.slug = slugify(title);
       if (!skuEdited && !prev.sku) next.sku = generateProductSKU(title);
       // Update pending image alts that are still default/empty to use new title
@@ -505,7 +505,7 @@ export function ProductWizard({
                 label="Product description"
                 type="textarea"
                 value={draft.description}
-                onChange={(description) => patchDraft({ description, shortDescription: description.slice(0, 240) })}
+                onChange={(description) => patchDraft({ description, shortDescription: description.slice(0, 240), seoDescription: description })}
                 placeholder="Verified description — fabric, feel, occasion, care. Used for listings and product page."
               />
             </div>
@@ -514,13 +514,11 @@ export function ProductWizard({
               <summary>Additional product details</summary>
               <div className="ad-formgrid" style={{ marginTop: '12px' }}>
                 <Field label="Tags" value={draft.tags} onChange={(tags) => patchDraft({ tags })} hint="Separate with commas." />
-                <Field label="SEO title" value={draft.seoTitle} onChange={(seoTitle) => patchDraft({ seoTitle })} />
-                <Field
-                  label="SEO description"
-                  type="textarea"
-                  value={draft.seoDescription}
-                  onChange={(seoDescription) => patchDraft({ seoDescription })}
-                />
+                <div style={{ gridColumn: '1 / -1', padding: '10px 12px', background: '#f6f3ef', border: '1px solid #e8e0d5', borderRadius: '8px', fontSize: '12px', lineHeight: '1.5' }}>
+                  <strong>Google SEO — auto-synced</strong><br />
+                  Meta title = product name (<em>{draft.title || '—'}</em>)<br />
+                  Meta description = product description (first 155 chars). Updates automatically when you edit name/description.
+                </div>
                 <Field
                   label="Supplier / source URL"
                   type="url"
