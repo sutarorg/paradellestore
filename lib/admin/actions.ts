@@ -182,7 +182,13 @@ export async function uploadPhoto(data: FormData): Promise<Result<Photo>> {
     body.set('rights', 'confirmed');
     body.set('file', f);
     const r = await request('media', { method: 'POST', body });
-    return r.ok ? { ok: true, value: photo.parse(await r.json()) } : failed(statusMessage(r.status));
+    if (r.ok) return { ok: true, value: photo.parse(await r.json()) };
+    // surface backend message when available (like mutate does)
+    try {
+      const data = await r.json();
+      if (typeof data?.error?.message === 'string' && data.error.message.trim()) return failed(data.error.message);
+    } catch {}
+    return failed(statusMessage(r.status));
   } catch {
 
     return failed(serviceError);
