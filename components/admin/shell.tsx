@@ -22,6 +22,7 @@ import {
   LogOut,
   ShieldCheck,
   Store,
+  Download,
 } from 'lucide-react';
 import { Bloom } from '@/components/ui';
 import { Modal } from '@/components/modal';
@@ -40,6 +41,7 @@ const groups = [
     title: 'Catalogue',
     items: [
       { to: '/admin/products', label: 'Products', icon: ShoppingBag },
+      { to: '/admin/importer', label: 'Importer', icon: Download },
       { to: '/admin/inventory', label: 'Inventory', icon: Boxes },
     ],
   },

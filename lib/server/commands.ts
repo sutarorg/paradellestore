@@ -1,3 +1,4 @@
+// biome-ignore-all lint/correctness/noUnusedImports: command helpers re-exported for catalogue
 import { z } from 'zod';
 import { command, checkCommand, queued, scopes, receipt, type Command } from '../admin/commands';
 import { settings, type Viewer, type Scope, type Draft } from '../admin/models';

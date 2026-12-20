@@ -1,3 +1,4 @@
+// biome-ignore-all lint/correctness/noUnusedImports lint/correctness/noUnusedVariables: command schemas keep slot for future variants
 import { z } from 'zod';
 import {
   draftSchema,

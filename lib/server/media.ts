@@ -21,9 +21,9 @@ function bucketFor(purpose: string) {
   const cand = purpose === 'logo'
     ? (process.env.R2_PUBLIC_BUCKET?.trim() || process.env.R2_BUCKET?.trim() || 'paradelle-public')
     : (process.env.R2_PRIVATE_BUCKET?.trim() || process.env.R2_BUCKET?.trim() || 'paradelle-private');
-  // DB allows 'product-images','site-assets','paradelle-private','paradelle-public', 'paradelle-%' or '%r2%'
-  const allowed = ['product-images','site-assets','paradelle-private','paradelle-public'];
-  if (allowed.includes(cand) || cand.startsWith('paradelle-') || cand.includes('r2')) return cand;
+  // Allow any bucket that looks like R2/paradelle, or explicitly allowed. User bucket "paradelle" must be allowed.
+  const allowed = ['product-images', 'site-assets', 'paradelle', 'paradelle-private', 'paradelle-public'];
+  if (allowed.includes(cand) || cand.startsWith('paradelle') || cand.includes('r2') || cand.includes('paradelle')) return cand;
   return purpose === 'logo' ? 'paradelle-public' : 'paradelle-private';
 }
 
@@ -70,8 +70,9 @@ export async function storeImage(
   const client = r2();
   try {
     await client.send(new PutObjectCommand({ Bucket: bucket, Key: path, Body: data, ContentType: 'image/webp', CacheControl: 'private, max-age=0' }));
-  } catch {
-    need(false, 502, 'Storage upload was not confirmed.');
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    need(false, 502, `Storage upload was not confirmed (${bucket}): ${msg.slice(0, 180)}`);
   }
   const paths = [path];
   const renditions: Record<string, string> = {};
@@ -83,8 +84,9 @@ export async function storeImage(
         const name = path.replace('.webp', `.w${width}.webp`);
         try {
           await client.send(new PutObjectCommand({ Bucket: bucket, Key: name, Body: resized, ContentType: 'image/webp', CacheControl: 'private, max-age=86400' }));
-        } catch {
-          need(false, 502, 'Rendition upload not confirmed.');
+        } catch (e: unknown) {
+          const msg = e instanceof Error ? e.message : String(e);
+          need(false, 502, `Rendition upload not confirmed (${bucket}): ${msg.slice(0, 180)}`);
         }
         paths.push(name);
         renditions[width] = name;
