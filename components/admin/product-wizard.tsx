@@ -502,19 +502,11 @@ export function ProductWizard({
               />
               <Field
                 wide
-                label="Short description"
-                type="textarea"
-                value={draft.shortDescription}
-                onChange={(shortDescription) => patchDraft({ shortDescription })}
-                placeholder="One-line highlight for listings."
-              />
-              <Field
-                wide
                 label="Product description"
                 type="textarea"
                 value={draft.description}
-                onChange={(description) => patchDraft({ description })}
-                placeholder="Full verified description — fabric, feel, occasion, care."
+                onChange={(description) => patchDraft({ description, shortDescription: description.slice(0, 240) })}
+                placeholder="Verified description — fabric, feel, occasion, care. Used for listings and product page."
               />
             </div>
 
@@ -844,8 +836,7 @@ export function ProductWizard({
                   <div><dt>Fabric</dt><dd>{draft.attrs.fabric || '—'}</dd></div>
                   <div><dt>Colour</dt><dd>{draft.attrs.colour || '—'}</dd></div>
                   <div><dt>Selling price</dt><dd>{draft.pricePaise != null ? money(draft.pricePaise) : '—'}</dd></div>
-                  <div><dt>Short description</dt><dd>{draft.shortDescription || '—'}</dd></div>
-                  <div><dt>Full description</dt><dd style={{ whiteSpace: 'pre-line' }}>{draft.description || '—'}</dd></div>
+                  <div><dt>Description</dt><dd style={{ whiteSpace: 'pre-line' }}>{draft.description || '—'}</dd></div>
                 </dl>
                 <div style={{ marginTop: '12px' }}>
                   <div className="ad-over">Sizes & stock</div>

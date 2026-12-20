@@ -230,7 +230,6 @@ try {
   await page.getByLabel('Fabric').fill('Cotton');
   await page.getByLabel('Colour').fill('Ivory');
   await page.getByLabel('Selling price (₹)').fill('799');
-  await page.getByLabel('Short description').fill('Short for local test');
   await page.getByLabel('Product description').fill('Full verified description for local test');
   // Additional details: fabric already, check SKU manual edit persistence
   await page.getByLabel('Product SKU').fill('PARA-CUSTOM-TEST');
