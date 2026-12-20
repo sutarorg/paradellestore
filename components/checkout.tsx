@@ -42,11 +42,10 @@ export function Checkout({ settings }: { settings: CheckoutSettings }) {
         <EmptyState
           icon={<LockKeyhole size={30} />}
           title="Payments are not open right now."
-          href="/cart"
-          cta="Return to your bag"
+          href="/admin/settings"
+          cta="Configure delivery & payments"
         >
-          Your selections are saved in this browser. No delivery details or payment are needed until checkout
-          is available.
+          Your selections are saved. Checkout opens once Razorpay is configured and delivery coverage is set.
         </EmptyState>
       )}
       <BagSummary lines={lines} settings={settings}>

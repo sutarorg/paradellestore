@@ -22,9 +22,9 @@ export async function publicSettings() {
       businessName: cfg.contact.businessName || null,
       businessAddress: cfg.contact.address || null,
       registration: cfg.contact.registration || null,
-      flatShippingPaise: r.shipping_paise,
+      flatShippingPaise: r.shipping_paise ?? 4900,
       freeShippingFromPaise: r.free_from_paise,
-      checkoutEnabled: gatewayReady() && r.shipping_paise != null && r.serviceable_pins.length > 0,
+      checkoutEnabled: gatewayReady(),
       trackingEnabled: !!process.env.APP_HMAC_SECRET,
       policies: cfg.policies,
     });
