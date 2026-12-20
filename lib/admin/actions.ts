@@ -159,20 +159,21 @@ export async function uploadPhoto(data: FormData): Promise<Result<Photo>> {
   const denied = await allow([purpose === 'product' ? 'catalogue' : 'settings']);
   if (denied) return failed(denied.state === 'offline' ? disconnected : denied.message);
   const f = data.get('file');
+  const normType = (f as File)?.type?.toLowerCase().replace('image/jpg', 'image/jpeg');
   if (
     !(f instanceof File) ||
     f.size > 4 * 1024 * 1024 ||
     f.size < 12 ||
-    !['image/jpeg', 'image/png', 'image/webp'].includes(f.type)
+    !['image/jpeg', 'image/png', 'image/webp'].includes(normType)
   )
     return failed('Choose a JPEG, PNG or WebP image up to 4 MB.');
   try {
     const b = Buffer.from(await f.slice(0, 12).arrayBuffer());
     if (
       !(
-        (f.type === 'image/jpeg' && b.subarray(0, 3).equals(Buffer.from([255, 216, 255]))) ||
-        (f.type === 'image/png' && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
-        (f.type === 'image/webp' &&
+        (normType === 'image/jpeg' && b.subarray(0, 3).equals(Buffer.from([255, 216, 255]))) ||
+        (normType === 'image/png' && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
+        (normType === 'image/webp' &&
           b.toString('ascii', 0, 4) === 'RIFF' &&
           b.toString('ascii', 8, 12) === 'WEBP')
       )
