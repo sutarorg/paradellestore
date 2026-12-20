@@ -92,20 +92,20 @@ export async function storeImage(
     return await tx(async (s) => {
       await grants(s, actor.id, [purpose === 'logo' ? 'settings' : 'catalogue']);
       // try with renditions column, fallback without if DB not migrated
-      let a;
+      let a: Record<string, unknown>;
       try {
         a = first(
-          await s`insert into assets(id,bucket,storage_path,purpose,width,height,alt,rights_confirmed,created_by,renditions) values(${id},${bucket},${path},${purpose},${info.width},${info.height},${alt},true,${actor.id},${json(renditions)}::text::jsonb) returning *`,
-        );
-      } catch (e:any) {
-        const code = String((e as any)?.code ?? '');
+          await s`insert into assets(id,bucket,storage_path,purpose,width,height,alt,rights_confirmed,created_by,renditions) values(${id},${bucket},${path},${purpose},${info.width},${info.height},${alt},true,${actor.id},${json(renditions)}::text::jsonb) returning *` as unknown as Record<string, unknown>[],
+        ) as unknown as Record<string, unknown>;
+      } catch (e: unknown) {
+        const code = String((e as { code?: string })?.code ?? '');
         if (code === '42703') {
           // column does not exist - insert without renditions (older schema)
           a = first(
-            await s`insert into assets(id,bucket,storage_path,purpose,width,height,alt,rights_confirmed,created_by) values(${id},${bucket},${path},${purpose},${info.width},${info.height},${alt},true,${actor.id}) returning *`,
-          );
+            await s`insert into assets(id,bucket,storage_path,purpose,width,height,alt,rights_confirmed,created_by) values(${id},${bucket},${path},${purpose},${info.width},${info.height},${alt},true,${actor.id}) returning *` as unknown as Record<string, unknown>[],
+          ) as unknown as Record<string, unknown>;
           // attach renditions in memory for response even if not persisted
-          (a as any).renditions = renditions;
+          (a as Record<string, unknown> & { renditions?: unknown }).renditions = renditions;
         } else throw e;
       }
       await audit(s, actor.id, 'Image stored', 'asset', id, purpose);
@@ -142,9 +142,10 @@ export async function deliverImage(id: string, v?: Viewer, width?: string) {
   const key = (width && r.renditions?.[width]) || r.storage_path;
   const obj = await client.send(new GetObjectCommand({ Bucket: r.bucket, Key: key }));
   need(obj.Body, 502, 'Storage unavailable.');
-  const body = obj.Body as unknown as { transformToByteArray: () => Promise<Uint8Array>; transformToWebStream?: () => ReadableStream };
+  const body = obj.Body as unknown as { transformToByteArray?: () => Promise<Uint8Array>; transformToWebStream?: () => ReadableStream };
   let bytes: Uint8Array;
-  if (typeof (body as any).transformToByteArray === 'function') bytes = await (body as any).transformToByteArray();
+  const maybe = body as { transformToByteArray?: unknown };
+  if (typeof maybe.transformToByteArray === 'function') bytes = await (maybe.transformToByteArray as () => Promise<Uint8Array>)();
   else bytes = new Uint8Array(await new Response(body as unknown as ReadableStream).arrayBuffer());
   return new Response(bytes as unknown as BodyInit, {
     headers: {
