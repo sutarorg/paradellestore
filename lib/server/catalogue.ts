@@ -123,11 +123,12 @@ export async function saveProduct(
   need(!issues.length, 422, issues.join(' '));
   if (d.slug) slugSchema.parse(d.slug);
   if (d.sourceUrl) need(meeshoUrl(d.sourceUrl), 422, 'Invalid source URL.');
-  if (d.compareAt)
+  // Draft may have unverified compareAt; publish requires verified higher MRP
+  if (publish && d.compareAt)
     need(
       d.mrpVerified && d.pricePaise && d.compareAt > d.pricePaise,
       422,
-      'A verified higher MRP is required.',
+      'A verified higher MRP is required for published products. Verify MRP against supplier evidence.',
     );
   if (publish && d.bestseller) {
     need(ref, 422, 'Bestsellers need recorded sales.');

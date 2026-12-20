@@ -140,10 +140,58 @@ export function isSelfSigned(err: unknown) {
   const c = String((err as { code?: string })?.code ?? '');
   return c === 'SELF_SIGNED_CERT_IN_CHAIN' || m.includes('self-signed certificate');
 }
-export function safeError(err: unknown) {
-  if (err instanceof Fault) return err;
-  if (err instanceof z.ZodError) return new Fault(422, 'Check the supplied fields.');
+export function correlationId() {
+  return crypto.randomUUID();
+}
+
+function sanitizeForLog(v: unknown): string {
+  if (typeof v !== 'string') return String(v ?? '');
+  // never log full connection strings, secrets, or long payloads
+  if (v.length > 500) return v.slice(0, 500) + '…';
+  // redact potential secrets
+  if (/password|secret|key|token/i.test(v) && v.length > 32) return '[redacted]';
+  return v;
+}
+
+export function logDiagnostics(err: unknown, ctx: { correlationId?: string; operation?: string; stage?: string } = {}) {
+  const e = err as Record<string, unknown>;
+  const code = String(e?.code ?? '');
+  const constraint = String(e?.constraint_name ?? e?.constraint ?? '');
+  const table = String(e?.table_name ?? e?.table ?? '');
+  const column = String(e?.column_name ?? e?.column ?? '');
+  const detail = e?.detail ? sanitizeForLog(String(e.detail)) : undefined;
+  const hint = e?.hint ? sanitizeForLog(String(e.hint)) : undefined;
+  const message = err instanceof Error ? err.message : String(err);
+  // server-side only, never sent to browser
+  const payload: Record<string, unknown> = {
+    correlationId: ctx.correlationId || 'n/a',
+    operation: ctx.operation || 'unknown',
+    stage: ctx.stage || 'unknown',
+    code: code || undefined,
+    constraint: constraint || undefined,
+    table: table || undefined,
+    column: column || undefined,
+    message: sanitizeForLog(message).slice(0, 500),
+    detail,
+    hint,
+  };
+  // remove undefined
+  for (const k of Object.keys(payload)) if (payload[k] === undefined) delete payload[k];
+  console.error(JSON.stringify({ level: 'error', ...payload }));
+}
+
+export function safeError(err: unknown, ctx: { correlationId?: string; operation?: string; stage?: string } = {}) {
+  if (err instanceof Fault) {
+    logDiagnostics(err, ctx);
+    return err;
+  }
+  if (err instanceof z.ZodError) {
+    logDiagnostics(err, { ...ctx, stage: ctx.stage || 'validation' });
+    return new Fault(422, 'Check the supplied fields.');
+  }
   const code = String((err as { code?: string })?.code ?? '');
+  // log all PG and R2 errors with sanitized diagnostics
+  logDiagnostics(err, ctx);
   if (['23503', '23505', '40001', '40P01'].includes(code))
     return new Fault(409, 'This operation conflicts with the current record. Refresh before retrying.');
   if (code === '42501') return new Fault(503, 'Database role not configured. Grant paradelle_runtime to the database login (GRANT paradelle_runtime TO current_user) or use the dedicated paradelle_app pooler user.');

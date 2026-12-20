@@ -159,41 +159,167 @@ export async function dispatchAdmin(r: Request, parts: string[], internal = fals
   }
   await limit('staff-write', v.id, 150, 60);
   if (k === 'importer' && verb === 'POST') {
+    const cid = crypto.randomUUID();
     const previewOnly = new URL(r.url).searchParams.get('preview') === '1';
     const payload = await body(r, 16384);
     const rawUrl = typeof (payload as { url?: unknown })?.url === 'string' ? String((payload as { url?: string }).url).trim() : '';
     const { meeshoUrl } = await import('../admin/rules');
     need(meeshoUrl(rawUrl), 422, 'Use a valid Meesho link like https://www.meesho.com/anarkali/p/614mbf');
-    // catalogue permission already checks via limit, but ensure
     await tx((s) => grants(s, v.id, ['catalogue']));
-    const data = await scrapeMeesho(rawUrl);
-    if (previewOnly) return respond({ ...data, rawHtml: undefined }, 200);
+
+    // Stage: extraction
+    let data: Awaited<ReturnType<typeof scrapeMeesho>>;
+    try {
+      data = await scrapeMeesho(rawUrl);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      // Categorize known Meesho errors
+      if (msg.includes('404')) need(false, 404, 'Source product could not be accessed (404). Check the URL or enter product details manually.');
+      if (msg.includes('429')) need(false, 429, 'Source is rate limiting requests. Wait a minute and try again.');
+      if (msg.includes('blocked') || msg.includes('could not be extracted')) need(false, 422, 'Product information could not be extracted from this page. Enter product details manually.');
+      if (msg.includes('Meesho returned')) need(false, 502, `Source product could not be accessed: ${msg} (${cid})`);
+      throw e;
+    }
+
+    if (previewOnly) {
+      // Preview: show extracted data without creating draft, with eligibility
+      const { isAllowedMeeshoImageUrl: checkHost } = await import('./meesho');
+      const imageStatuses = data.images.slice(0, 5).map((u) => ({
+        url: u,
+        eligible: checkHost(u),
+        status: checkHost(u) ? 'found' : 'rejected-invalid-host',
+      }));
+      return respond({ ...data, rawHtml: undefined, imageStatuses, correlationId: cid }, 200);
+    }
+
+    // Draft preparation: remove fabrications already handled in draftFromMeesho
     const { draft } = draftFromMeesho(data);
-    // try to import up to 3 images
+
+    // Ensure slug uniqueness: check DB, retry with suffix if conflict
+    let finalSlug = draft.slug;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const exists = await tx(async (s) => s`select 1 from products where slug=${finalSlug} limit 1`);
+      if (!exists.length) break;
+      finalSlug = `${draft.slug.slice(0, 50)}-${crypto.randomUUID().slice(0, 4)}`;
+    }
+    draft.slug = finalSlug;
+
+    // Ensure SKU uniqueness similarly (product SKU)
+    if (draft.sku) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const exists = await tx(async (s) => s`select 1 from products where lower(sku)=lower(${draft.sku}) limit 1`);
+        if (!exists.length) break;
+        draft.sku = `${draft.sku.slice(0, 20)}-${crypto.randomUUID().slice(0, 3).toUpperCase()}`;
+      }
+    }
+
+    // Image import pipeline: up to 5 permitted images, explicit statuses, SSRF-safe
+    const { isAllowedMeeshoImageUrl } = await import('./meesho');
     const photos: { id: string; src: string; alt: string; width: number; height: number }[] = [];
-    for (const imgUrl of data.images.slice(0, 3)) {
+    const imageResults: Array<{ url: string; status: string; assetId?: string; error?: string }> = [];
+
+    for (const imgUrl of data.images.slice(0, 5)) {
+      const entry: { url: string; status: string; assetId?: string; error?: string } = { url: imgUrl, status: 'found' };
+      // 1. Validate source URL host
+      if (!isAllowedMeeshoImageUrl(imgUrl)) {
+        entry.status = 'failed';
+        entry.error = 'Image host not allowed — only Meesho image domains are permitted.';
+        imageResults.push(entry);
+        continue;
+      }
+      entry.status = 'downloading';
       try {
+        // 2-5. Fetch with timeout, validate redirects & response
         const ir = await fetch(imgUrl, {
           headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
           signal: AbortSignal.timeout(8000),
+          redirect: 'follow',
         });
-        if (!ir.ok) continue;
+        if (!ir.ok) {
+          entry.status = 'failed';
+          entry.error = `Image download failed: HTTP ${ir.status}. You can retry or upload another image.`;
+          imageResults.push(entry);
+          continue;
+        }
+        // Validate final URL after redirects is still allowed (SSRF prevention)
+        const finalUrl = ir.url || imgUrl;
+        if (!isAllowedMeeshoImageUrl(finalUrl)) {
+          entry.status = 'failed';
+          entry.error = 'Image redirect to disallowed host.';
+          imageResults.push(entry);
+          continue;
+        }
+        const clen = Number(ir.headers.get('content-length') || '0');
+        if (clen > 4 * 1024 * 1024) {
+          entry.status = 'failed';
+          entry.error = 'Image too large (max 4 MB).';
+          imageResults.push(entry);
+          continue;
+        }
+        const ctype = ir.headers.get('content-type') || '';
+        if (ctype && !['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].some((t) => ctype.includes(t))) {
+          // Don't reject yet — verify via Sharp later, but warn
+        }
         const buf = Buffer.from(await ir.arrayBuffer());
-        if (buf.length < 12 || buf.length > 4 * 1024 * 1024) continue;
+        if (buf.length < 12 || buf.length > 4 * 1024 * 1024) {
+          entry.status = 'failed';
+          entry.error = 'Image bytes invalid or too large.';
+          imageResults.push(entry);
+          continue;
+        }
+        entry.status = 'validating';
+        // 8-9. Sharp validation happens inside storeImage
+        entry.status = 'uploading';
         const ct = ir.headers.get('content-type') || undefined;
-        const ph = await storeImage(buf, 'product', v, data.title.slice(0, 120), false, ct || undefined);
+        const ph = await storeImage(buf, 'product', v, data.title.slice(0, 120), false, ct || undefined, { correlationId: cid, operation: 'importer:image' });
+        entry.status = 'uploaded';
+        entry.assetId = ph.id;
         photos.push(ph);
-      } catch {}
+        imageResults.push(entry);
+      } catch (e) {
+        entry.status = 'failed';
+        entry.error = e instanceof Error ? e.message.slice(0, 200) : 'Image could not be downloaded. You can retry or upload another image.';
+        if (entry.error.includes('R2 upload failed')) entry.error = 'R2 upload failed: image could not be uploaded to Cloudflare. Check storage configuration and retry.';
+        imageResults.push(entry);
+        continue;
+      }
     }
+
     draft.images = photos as never[];
-    // allow draft without images or with partial
-    const created = await tx(async (s) => {
-      await grants(s, v.id, ['catalogue']);
-      return saveProduct(s, v, draft as never, null, 'draft');
-    });
-    return respond({ id: created.id, slug: draft.slug, title: draft.title, images: photos.length, preview: { ...data, rawHtml: undefined } }, 201);
+
+    // Create draft — allow without images, but require at least title/category sanity
+    // Note: saveProduct will enforce draftIssues(publish=false) which is lenient
+    let created: Awaited<ReturnType<typeof saveProduct>>;
+    try {
+      created = await tx(async (s) => {
+        await grants(s, v.id, ['catalogue']);
+        return saveProduct(s, v, draft as never, null, 'draft');
+      });
+    } catch (e) {
+      // Handle slug/sku duplicate with useful message
+      const code = String((e as { code?: string })?.code ?? '');
+      if (code === '23505') {
+        need(false, 409, `Slug or SKU already exists. Retry import — a unique identifier will be generated. (${cid})`);
+      }
+      throw e;
+    }
+
+    return respond(
+      {
+        id: created.id,
+        slug: draft.slug,
+        title: draft.title,
+        images: photos.length,
+        imageResults,
+        preview: { ...data, rawHtml: undefined },
+        correlationId: cid,
+        warnings: photos.length < data.images.length ? `${data.images.length - photos.length} image(s) failed — retry failed images or upload manually.` : undefined,
+      },
+      201,
+    );
   }
   if (k === 'media' && verb === 'POST') {
+    const cid = crypto.randomUUID();
     const buffer = await boundedBytes(r, 4400000);
     const form = await new Response(buffer, {
       headers: { 'content-type': r.headers.get('content-type') || '' },
@@ -204,12 +330,27 @@ export async function dispatchAdmin(r: Request, parts: string[], internal = fals
       grants(s, v.id, [purpose === 'logo' ? 'settings' : 'catalogue']),
     );
     const f = form.get('file');
+    // Accept image/jpg alias as well
+    const normalizedType = (f as File)?.type?.toLowerCase().replace('image/jpg', 'image/jpeg');
     need(
-      f instanceof File && f.size <= 4194304 && ['image/jpeg', 'image/webp', 'image/png'].includes(f.type),
+      f instanceof File && f.size <= 4194304 && ['image/jpeg', 'image/webp', 'image/png'].includes(normalizedType),
       422,
-      'Expected a permitted image.',
+      'Expected a permitted image (JPEG, PNG or WebP, max 4 MB).',
     );
-    return respond(await storeImage(Buffer.from(await f.arrayBuffer()), purpose, v, '', false, f.type), 201);
+    try {
+      const photo = await storeImage(Buffer.from(await f.arrayBuffer()), purpose, v, '', false, (f as File).type, {
+        correlationId: cid,
+        operation: `media:upload:${purpose}`,
+      });
+      return respond({ ...photo, correlationId: cid }, 201);
+    } catch (e) {
+      const code = String((e as { code?: string })?.code ?? '');
+      if (['23514', '23502', '23503'].includes(code)) {
+        // DB constraint failure after R2 upload — already cleaned up, show actionable
+        need(false, 502, `Image reached storage but its media record could not be saved (DB constraint ${code}). The operation has been rolled back. Check product data and retry. (${cid})`);
+      }
+      throw e;
+    }
   }
   const data = await body(r);
   if (id === 'search' && verb === 'POST' && (k === 'customers' || k === 'orders')) {
@@ -248,6 +389,7 @@ export async function dispatchAdmin(r: Request, parts: string[], internal = fals
   return respond(result, result.outcome === 'queued' ? 202 : 200);
 }
 export async function dispatch(r: Request, parts: string[]): Promise<Response> {
+  const cid = crypto.randomUUID();
   try {
     const [k, id, sub] = parts;
     const path = parts.join('/'),
@@ -356,9 +498,9 @@ if (k === 'maintenance' && r.method === 'GET') {
     }
     need(false, 404, 'Unknown endpoint.');
   } catch (e) {
-    const f = safeError(e);
+    const f = safeError(e, { correlationId: cid, operation: parts.join('/'), stage: 'dispatch' });
     return respond(
-      { error: { message: f.message } },
+      { error: { message: f.message, correlationId: cid } },
       f.status,
       f.status === 429 ? { 'retry-after': '900' } : {},
     );

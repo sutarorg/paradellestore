@@ -1,12 +1,30 @@
 import sharp from 'sharp';
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  DeleteObjectsCommand,
+} from '@aws-sdk/client-s3';
 import { grants } from './auth';
-import { need, tx, first, uid, audit, json, secret } from './base';
+import { need, tx, first, uid, audit, json, secret, logDiagnostics, correlationId } from './base';
 import type { Viewer } from '../admin/models';
+
+// --- R2 configuration ---------------------------------------------------------
+
+// Strict bucket name validation: S3 bucket rules (lowercase, 3-63, a-z0-9.-)
+const BUCKET_RE = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+
+function validateBucketName(bucket: string, purpose: string): void {
+  need(bucket.length >= 3 && bucket.length <= 63, 503, `Configuration required: R2_${purpose.toUpperCase()}_BUCKET is missing or invalid.`);
+  need(BUCKET_RE.test(bucket), 503, `Configuration required: R2_${purpose.toUpperCase()}_BUCKET has invalid syntax.`);
+}
 
 function r2() {
   const account = secret('R2_ACCOUNT_ID');
-  need(/^[0-9a-f]{32}$/.test(account), 503, 'Configuration required: R2_ACCOUNT_ID.');
+  need(/^[0-9a-f]{32}$/.test(account), 503, 'Configuration required: R2_ACCOUNT_ID is missing or invalid.');
+  need(secret('R2_ACCESS_KEY_ID'), 503, 'Configuration required: R2_ACCESS_KEY_ID.');
+  need(secret('R2_SECRET_ACCESS_KEY'), 503, 'Configuration required: R2_SECRET_ACCESS_KEY.');
   return new S3Client({
     region: 'auto',
     endpoint: `https://${account}.r2.cloudflarestorage.com`,
@@ -17,14 +35,35 @@ function r2() {
   });
 }
 
-function bucketFor(purpose: string) {
-  const cand = purpose === 'logo'
-    ? (process.env.R2_PUBLIC_BUCKET?.trim() || process.env.R2_BUCKET?.trim() || 'paradelle-public')
-    : (process.env.R2_PRIVATE_BUCKET?.trim() || process.env.R2_BUCKET?.trim() || 'paradelle-private');
-  // Allow any bucket that looks like R2/paradelle, or explicitly allowed. User bucket "paradelle" must be allowed.
-  const allowed = ['product-images', 'site-assets', 'paradelle', 'paradelle-private', 'paradelle-public'];
-  if (allowed.includes(cand) || cand.startsWith('paradelle') || cand.includes('r2') || cand.includes('paradelle')) return cand;
-  return purpose === 'logo' ? 'paradelle-public' : 'paradelle-private';
+/**
+ * Returns the configured bucket for the given purpose.
+ * App code may use only configured private/public bucket names.
+ * DB must accept those actual names (syntactically valid, non-empty).
+ * Never accept bucket from browser.
+ */
+export function bucketFor(purpose: string): string {
+  const isLogo = purpose === 'logo';
+  const envKey = isLogo ? 'R2_PUBLIC_BUCKET' : 'R2_PRIVATE_BUCKET';
+  const cand = (process.env[envKey]?.trim() || '').trim();
+  if (!cand) {
+    // No fallback to hardcoded bucket that may not exist — fail explicitly
+    need(false, 503, `Configuration required: ${envKey} is not set. Set the actual Cloudflare R2 bucket name in Vercel Production env.`);
+  }
+  validateBucketName(cand, isLogo ? 'public' : 'private');
+  // Additional safety: must be from allowed env, not arbitrary browser input
+  // Purpose 'product' must use private bucket (unpublished drafts stay private)
+  // 'logo' may use public bucket if intentionally published
+  return cand;
+}
+
+// Exported for diagnostics / CORS documentation
+export function r2ConfigSummary(): { privateBucket: string; publicBucket: string; accountId: string } {
+  // Never expose secrets, only names
+  return {
+    privateBucket: process.env.R2_PRIVATE_BUCKET?.trim() || '(not set)',
+    publicBucket: process.env.R2_PUBLIC_BUCKET?.trim() || '(not set)',
+    accountId: process.env.R2_ACCOUNT_ID ? `${process.env.R2_ACCOUNT_ID.slice(0, 4)}…${process.env.R2_ACCOUNT_ID.slice(-4)}` : '(not set)',
+  };
 }
 
 export const asPhoto = (a: Record<string, unknown>) => ({
@@ -35,6 +74,21 @@ export const asPhoto = (a: Record<string, unknown>) => ({
   height: Number(a.height),
 });
 
+type StoreImageOpts = {
+  correlationId?: string;
+  operation?: string;
+};
+
+/**
+ * Secure server-to-R2 upload pipeline.
+ * 1. Validates admin session & permission (caller already does grants, we re-check)
+ * 2. Validates image type/size via Sharp (not just MIME)
+ * 3. Generates unpredictable R2 key (server-only, no path traversal)
+ * 4. Uploads original + renditions to configured private bucket (product) or public (logo)
+ * 5. HeadObject verifies storage
+ * 6. Inserts shop.assets record (DB + R2 consistency)
+ * 7. On DB failure, deletes R2 objects (no orphans)
+ */
 export async function storeImage(
   bytes: Buffer,
   purpose: 'logo' | 'product',
@@ -42,81 +96,146 @@ export async function storeImage(
   alt = '',
   square = false,
   mime?: string,
+  opts: StoreImageOpts = {},
 ) {
-  need(bytes.length <= 4 * 1024 * 1024, 413, 'Image too large.');
-  const img = sharp(bytes, { limitInputPixels: 25000000, failOn: 'error' });
-  const meta = await img.metadata();
-  // tolerate mime aliases: image/jpeg vs jpeg/jpg, and allow missing mime from some clients
-  const normMime = mime?.toLowerCase().replace('image/jpg','image/jpeg') || '';
+  const cid = opts.correlationId || correlationId();
+  const op = opts.operation || `storeImage:${purpose}`;
+
+  need(bytes.length <= 4 * 1024 * 1024, 413, 'Image too large. Maximum 4 MB.');
+  need(purpose === 'logo' || purpose === 'product', 422, 'Invalid image purpose.');
+
+  // Sharp validation: actual binary format, not browser MIME
+  const img = sharp(bytes, { limitInputPixels: 25_000_000, failOn: 'error' });
+  let meta: import('sharp').Metadata;
+  try {
+    meta = await img.metadata();
+  } catch (e) {
+    logDiagnostics(e, { correlationId: cid, operation: op, stage: 'sharp-metadata' });
+    need(false, 422, 'Unsupported image. Use JPEG, PNG or WebP.');
+  }
+  // Tolerate mime alias image/jpg -> image/jpeg
+  const normMime = mime?.toLowerCase().replace('image/jpg', 'image/jpeg') || '';
   const fmt = meta.format ?? '';
-  const mimeOk = !normMime || normMime === `image/${fmt}` || (normMime==='image/jpeg' && fmt==='jpeg') || (normMime==='image/png' && fmt==='png') || (normMime==='image/webp' && fmt==='webp');
+  const mimeOk =
+    !normMime ||
+    normMime === `image/${fmt}` ||
+    (normMime === 'image/jpeg' && fmt === 'jpeg') ||
+    (normMime === 'image/png' && fmt === 'png') ||
+    (normMime === 'image/webp' && fmt === 'webp');
+
   need(
     mimeOk &&
-      ['jpeg', 'jpg', 'png', 'webp'].includes(fmt) &&
+      ['jpeg', 'png', 'webp'].includes(fmt) &&
       (meta.pages ?? 1) === 1 &&
       (!square || meta.width === meta.height),
     422,
-    'Unsupported image.',
+    'Unsupported image. Use JPEG, PNG or WebP, single frame, up to 25 MP.',
   );
+
+  // Normalize: auto-rotate by EXIF, strip metadata, limit to 1800, webp optimize
   const { data, info } = await img
     .rotate()
     .resize({ width: 1800, height: 1800, fit: 'inside', withoutEnlargement: true })
     .webp({ quality: 85 })
     .toBuffer({ resolveWithObject: true });
-  need(data.length <= 4194304, 413, 'Processed image too large.');
-  const id = crypto.randomUUID(),
-    bucket = bucketFor(purpose),
-    path = `${purpose}/${id}.webp`;
+
+  need(data.length <= 4 * 1024 * 1024, 413, 'Processed image too large. Maximum 4 MB.');
+  need(info.width > 0 && info.height > 0, 422, 'Image dimensions must be positive.');
+
+  const id = crypto.randomUUID();
+  const bucket = bucketFor(purpose);
+  // Unpredictable, server-generated key — no traversal, no client input
+  const path = `${purpose}/${id}.webp`;
   const client = r2();
+
+  // Upload original
   try {
-    await client.send(new PutObjectCommand({ Bucket: bucket, Key: path, Body: data, ContentType: 'image/webp', CacheControl: 'private, max-age=0' }));
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: path,
+        Body: data,
+        ContentType: 'image/webp',
+        CacheControl: 'private, max-age=0',
+      }),
+    );
   } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : String(e);
-    need(false, 502, `Storage upload was not confirmed (${bucket}): ${msg.slice(0, 180)}`);
+    logDiagnostics(e, { correlationId: cid, operation: op, stage: 'r2-put-original' });
+    need(false, 502, `R2 upload failed: image could not be uploaded to Cloudflare. Check storage configuration and retry. (${cid})`);
   }
+
+  // Verify via HeadObject
+  try {
+    await client.send(new HeadObjectCommand({ Bucket: bucket, Key: path }));
+  } catch (e) {
+    logDiagnostics(e, { correlationId: cid, operation: op, stage: 'r2-head-verify-original' });
+    try {
+      await client.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: [{ Key: path }] } }));
+    } catch {}
+    need(false, 502, `R2 upload not verified: object missing after upload. (${cid})`);
+  }
+
   const paths = [path];
   const renditions: Record<string, string> = {};
+
   try {
-    if (purpose === 'product')
+    if (purpose === 'product') {
       for (const width of [320, 640, 960]) {
         if (width >= info.width) continue;
         const resized = await sharp(data).resize({ width }).webp({ quality: 80 }).toBuffer();
         const name = path.replace('.webp', `.w${width}.webp`);
         try {
-          await client.send(new PutObjectCommand({ Bucket: bucket, Key: name, Body: resized, ContentType: 'image/webp', CacheControl: 'private, max-age=86400' }));
+          await client.send(
+            new PutObjectCommand({
+              Bucket: bucket,
+              Key: name,
+              Body: resized,
+              ContentType: 'image/webp',
+              CacheControl: 'private, max-age=86400',
+            }),
+          );
+          // verify rendition
+          await client.send(new HeadObjectCommand({ Bucket: bucket, Key: name }));
         } catch (e: unknown) {
-          const msg = e instanceof Error ? e.message : String(e);
-          need(false, 502, `Rendition upload not confirmed (${bucket}): ${msg.slice(0, 180)}`);
+          logDiagnostics(e, { correlationId: cid, operation: op, stage: `r2-put-rendition-${width}` });
+          need(false, 502, `R2 upload failed: rendition ${width}px could not be stored. (${cid})`);
         }
         paths.push(name);
-        renditions[width] = name;
+        renditions[String(width)] = name;
       }
+    }
+
+    // Single consistent schema: renditions column must exist.
+    // Do not fallback with broken transaction — fail explicitly if missing.
     return await tx(async (s) => {
       await grants(s, actor.id, [purpose === 'logo' ? 'settings' : 'catalogue']);
-      // try with renditions column, fallback without if DB not migrated
+
+      // Pre-check: ensure renditions column exists, else explicit schema error
+      const colCheck = await s`select column_name from information_schema.columns where table_schema='shop' and table_name='assets' and column_name='renditions'`;
+      need(colCheck.length > 0, 503, `Schema not configured: shop.assets.renditions column missing. Apply pending migrations. (${cid})`);
+
       let a: Record<string, unknown>;
       try {
         a = first(
           await s`insert into assets(id,bucket,storage_path,purpose,width,height,alt,rights_confirmed,created_by,renditions) values(${id},${bucket},${path},${purpose},${info.width},${info.height},${alt},true,${actor.id},${json(renditions)}::text::jsonb) returning *` as unknown as Record<string, unknown>[],
         ) as unknown as Record<string, unknown>;
-      } catch (e: unknown) {
-        const code = String((e as { code?: string })?.code ?? '');
-        if (code === '42703') {
-          // column does not exist - insert without renditions (older schema)
-          a = first(
-            await s`insert into assets(id,bucket,storage_path,purpose,width,height,alt,rights_confirmed,created_by) values(${id},${bucket},${path},${purpose},${info.width},${info.height},${alt},true,${actor.id}) returning *` as unknown as Record<string, unknown>[],
-          ) as unknown as Record<string, unknown>;
-          // attach renditions in memory for response even if not persisted
-          (a as Record<string, unknown> & { renditions?: unknown }).renditions = renditions;
-        } else throw e;
+      } catch (e) {
+        logDiagnostics(e, { correlationId: cid, operation: op, stage: 'db-insert-assets' });
+        // Re-throw for safeError to categorize (23514 bucket check, 23502 not null, etc.)
+        throw e;
       }
-      await audit(s, actor.id, 'Image stored', 'asset', id, purpose);
+
+      await audit(s, actor.id, 'Image stored', 'asset', id, `${purpose} ${bucket}/${path} cid=${cid}`);
       return asPhoto(a);
     });
   } catch (e) {
+    // DB failed after R2 upload -> delete uploaded objects (no orphans)
+    logDiagnostics(e, { correlationId: cid, operation: op, stage: 'db-rollback-cleanup-r2' });
     try {
       await client.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: paths.map((Key) => ({ Key })) } }));
-    } catch {}
+    } catch (cleanupErr) {
+      logDiagnostics(cleanupErr, { correlationId: cid, operation: op, stage: 'r2-cleanup-failed' });
+    }
     throw e;
   }
 }
@@ -140,15 +259,29 @@ export async function deliverImage(id: string, v?: Viewer, width?: string) {
     }
     return a;
   });
+
+  // Security: ensure bucket from DB is one we expect (not arbitrary from tampered row)
+  // For published images, bucket should be private bucket (product drafts remain private)
+  // Public bucket only for logo
+  if (r.purpose === 'product') {
+    const expected = process.env.R2_PRIVATE_BUCKET?.trim();
+    if (expected && r.bucket !== expected) {
+      // Legacy assets may have old bucket names (product-images) — allow read for migration
+      const legacy = ['product-images', 'site-assets', 'paradelle', 'paradelle-private', 'paradelle-public'];
+      need(legacy.includes(r.bucket) || r.bucket === expected || r.bucket.includes('paradelle') || r.bucket.includes('r2'), 404, 'Image not found.');
+    }
+  }
+
   const client = r2();
-  const key = (width && r.renditions?.[width]) || r.storage_path;
-  const obj = await client.send(new GetObjectCommand({ Bucket: r.bucket, Key: key }));
-  need(obj.Body, 502, 'Storage unavailable.');
+  const key = (width && (r.renditions as Record<string, string>)?.[width]) || (r.storage_path as string);
+  const obj = await client.send(new GetObjectCommand({ Bucket: r.bucket as string, Key: key }));
+  need(obj.Body, 502, 'Storage unavailable. Try again.');
   const body = obj.Body as unknown as { transformToByteArray?: () => Promise<Uint8Array>; transformToWebStream?: () => ReadableStream };
   let bytes: Uint8Array;
   const maybe = body as { transformToByteArray?: unknown };
   if (typeof maybe.transformToByteArray === 'function') bytes = await (maybe.transformToByteArray as () => Promise<Uint8Array>)();
   else bytes = new Uint8Array(await new Response(body as unknown as ReadableStream).arrayBuffer());
+
   return new Response(bytes as unknown as BodyInit, {
     headers: {
       'content-type': 'image/webp',
@@ -158,3 +291,21 @@ export async function deliverImage(id: string, v?: Viewer, width?: string) {
     },
   });
 }
+
+/**
+ * Required Cloudflare R2 CORS configuration (apply in Cloudflare dashboard):
+ *
+ * Private bucket (product drafts): NOT public. No public access, only presigned or authenticated via /api/media/[id].
+ * Public bucket (logo, if used): Allow GET from https://paradelle.store
+ *
+ * For direct browser-to-R2 presigned uploads (if enabled in future):
+ * CORS Rule:
+ *   AllowedOrigins: ["https://paradelle.store"]
+ *   AllowedMethods: ["PUT"]
+ *   AllowedHeaders: ["content-type"]
+ *   ExposeHeaders: ["ETag"]
+ *   MaxAgeSeconds: 3600
+ *
+ * Do NOT use wildcard origins for production upload flow.
+ * Vercel Preview origins (https://*.vercel.app) only for preview env.
+ */
