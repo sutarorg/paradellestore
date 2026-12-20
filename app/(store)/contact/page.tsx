@@ -3,12 +3,9 @@ import Link from 'next/link';
 import { ArrowLink, Crumbs, PageHead } from '@/components/ui';
 import { MessageForm } from '@/components/forms';
 import { getSettings } from '@/lib/gateway';
-import { pageMeta } from '@/lib/seo';
-export const metadata = pageMeta(
-  'Contact & Customer Care',
-  'Find help with a Paradelle order, shipping, returns, payments and guest shopping.',
-  '/contact',
-);
+import { pageMeta, seoData } from '@/lib/seo';
+const seo = seoData['/contact'];
+export const metadata = pageMeta(seo.title, seo.description, '/contact', seo.keywords);
 export default async function Contact() {
   const s = await getSettings();
   return (

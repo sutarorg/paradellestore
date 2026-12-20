@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import { pageMeta } from '@/lib/seo';
+import { pageMeta, seoData } from '@/lib/seo';
 import Link from 'next/link';
 import { ArrowUpRight, Feather, Heart, Layers, LockKeyhole, Mail } from 'lucide-react';
 import { Campaign } from '@/components/campaign';
@@ -10,15 +10,9 @@ import { categories, categoryHref, editionLinks } from '@/lib/content';
 import { getSelection, getSettings } from '@/lib/gateway';
 import type { Product } from '@/lib/contracts';
 export const revalidate = 60;
-export async function generateMetadata() {
-  const s = await getSettings();
-  return s.seoTitle || s.seoDescription
-    ? pageMeta(
-        s.seoTitle || 'Contemporary Indian Kurtis for Women',
-        s.seoDescription || 'Discover the PARADELLE Kurti collection.',
-        '/',
-      )
-    : {};
+export function generateMetadata() {
+  const s = seoData['/'];
+  return pageMeta(s.title, s.description, '/', s.keywords);
 }
 
 function MerchShelf({

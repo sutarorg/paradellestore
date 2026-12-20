@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Viewport } from 'next';
 import localFont from 'next/font/local';
-import { pageMeta } from '@/lib/seo';
+import { pageMeta, seoData, site, siteName } from '@/lib/seo';
 import './globals.css';
 const serif = localFont({
   src: [
@@ -29,16 +29,40 @@ const sans = localFont({
   preload: true,
   fallback: ['Arial'],
 });
-export const metadata = pageMeta(
-  'Contemporary Indian Kurtis for Women',
-  'Discover PARADELLE: a considered collection of contemporary women’s Kurtis, from everyday cotton to graceful Anarkali silhouettes.',
-  '/',
-);
+const home = seoData['/'];
+export const metadata = pageMeta(home.title, home.description, '/', home.keywords);
 export const viewport: Viewport = { themeColor: '#49372f', width: 'device-width', initialScale: 1 };
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-IN" className={`${serif.variable} ${sans.variable}`}>
-      <body id="top">{children}</body>
+      <body id="top">
+        {children}
+        {/* Google Search site name + favicon: WebSite with name PARADELLE */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'WebSite',
+              name: siteName,
+              alternateName: siteName,
+              url: site,
+            }),
+          }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'Organization',
+              name: siteName,
+              url: site,
+              logo: `${site}/android-chrome-512x512.png`,
+            }),
+          }}
+        />
+      </body>
     </html>
   );
 }

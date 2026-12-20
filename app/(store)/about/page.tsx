@@ -1,11 +1,8 @@
 import { Gallery } from '@/components/product-gallery';
 import { Bloom, ButtonLink, Crumbs, Eyebrow } from '@/components/ui';
-import { pageMeta } from '@/lib/seo';
-export const metadata = pageMeta(
-  'Our Story',
-  'Meet PARADELLE, an Indian womenswear destination devoted to the Kurti and the many ways it can be worn.',
-  '/about',
-);
+import { pageMeta, seoData } from '@/lib/seo';
+const seo = seoData['/about'];
+export const metadata = pageMeta(seo.title, seo.description, '/about', seo.keywords);
 export default function About() {
   return (
     <div className="frame standard-page">
