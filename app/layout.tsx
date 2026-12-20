@@ -18,6 +18,7 @@ const serif = localFont({
   ],
   variable: '--editorial',
   display: 'swap',
+  preload: true,
   fallback: ['Georgia'],
 });
 const sans = localFont({
@@ -25,6 +26,7 @@ const sans = localFont({
   variable: '--sans',
   weight: '100 1000',
   display: 'swap',
+  preload: true,
   fallback: ['Arial'],
 });
 export const metadata = pageMeta(

@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Header, Notifications } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { getSettings } from '@/lib/gateway';
-export const dynamic = 'force-dynamic';
+export const revalidate = 60;
+export const fetchCache = 'default-cache';
 export default async function StoreLayout({ children }: { children: ReactNode }) {
   const settings = await getSettings();
   return (

@@ -10,6 +10,7 @@ import { Crumbs, Eyebrow, JsonLd } from '@/components/ui';
 import { ProductCard } from '@/components/product-card';
 import { Retry } from '@/components/discovery';
 export const revalidate = 60;
+export const fetchCache = 'default-cache';
 type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;

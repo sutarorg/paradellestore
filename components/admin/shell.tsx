@@ -94,6 +94,7 @@ export function Shell({ children, session }: { children: React.ReactNode; sessio
               <Link
                 key={i.to}
                 title={i.label}
+                prefetch
                 aria-current={match(i.to) ? 'page' : undefined}
                 href={i.to}
                 onClick={() => showDrawer(false)}
