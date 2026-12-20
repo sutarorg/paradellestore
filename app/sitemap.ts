@@ -33,8 +33,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     };
   });
 
+  // Include every public category PLP (shop requires crawl of all filter URLs, even when empty)
   const categoryEntries: MetadataRoute.Sitemap = categories
-    .filter((c) => c.slug !== 'all' && products.some((p) => p.category === c.slug))
+    .filter((c) => c.slug !== 'all')
     .map((c) => ({
       url: new URL(categoryHref(c.slug), site).href,
       lastModified: now,
