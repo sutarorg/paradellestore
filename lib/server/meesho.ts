@@ -245,25 +245,64 @@ function findHighlights(html: string): string[] {
 export async function scrapeMeesho(rawUrl: string): Promise<MeeshoData> {
   const url = meeshoUrl(rawUrl);
   if (!url) throw new Error('Use a valid Meesho product link like https://www.meesho.com/anarkali/p/614mbf');
-  const res = await fetch(url, {
-    headers: {
+
+  // Try with robust headers and one retry (Meesho WAF may block simple fetch)
+  const headersSets: Record<string, string>[] = [
+    {
       'User-Agent': UA,
-      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
       'Accept-Language': 'en-IN,en;q=0.9',
       'Cache-Control': 'no-cache',
       Pragma: 'no-cache',
+      'Sec-Fetch-Dest': 'document',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Site': 'none',
+      'Upgrade-Insecure-Requests': '1',
     },
-    redirect: 'follow',
-    signal: AbortSignal.timeout(12000),
-  });
-  if (res.status === 404) throw new Error('Source product not found (404). Check the URL or enter product details manually.');
-  if (res.status === 429) throw new Error('Source is rate limiting requests (429). Wait a minute and try again, or enter product details manually.');
-  if (!res.ok) throw new Error(`Source product could not be accessed (HTTP ${res.status}). Check the URL or enter product details manually.`);
+    {
+      'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1',
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'en-IN,en;q=0.9',
+      'Cache-Control': 'no-cache',
+    },
+  ];
+
+  let res: Response | null = null;
+  let lastErr: string = '';
+  for (const h of headersSets) {
+    try {
+      const r = await fetch(url, {
+        headers: h,
+        redirect: 'follow',
+        signal: AbortSignal.timeout(12000),
+      });
+      if (r.status === 404) throw new Error('Source product not found (404). Check the URL or enter product details manually.');
+      if (r.status === 429) throw new Error('Source is rate limiting requests (429). Wait a minute and try again, or enter product details manually.');
+      if (!r.ok) {
+        lastErr = `HTTP ${r.status}`;
+        continue; // try next headers set
+      }
+      res = r;
+      break;
+    } catch (e: any) {
+      lastErr = e.message || String(e);
+      if (lastErr.includes('404') || lastErr.includes('429')) throw e;
+      // timeout or network — retry
+      continue;
+    }
+  }
+  if (!res) throw new Error(`Source product could not be accessed (${lastErr || 'network'}). Check the URL in your browser, or enter product details manually.`);
   const html = await res.text();
   if (html.length < 500) throw new Error('Source product page was empty or blocked. Enter product details manually.');
-  // Detect bot/captcha/redirect
-  if (/captcha|access denied|unavailable|not found/i.test(html) && html.length < 2000) {
-    throw new Error('Product information could not be extracted from this page (blocked or invalid). Enter product details manually.');
+  // Detect bot/captcha/redirect — broader check
+  if (/captcha|access denied|just a moment|checking your browser|cloudflare|unavailable|not found/i.test(html) && html.length < 8000) {
+    // If page is Cloudflare challenge or bot block, don't leak internals
+    // Check if we actually got JSON-LD or title despite block
+    const hasJsonLd = /application\/ld\+json/.test(html);
+    const hasTitle = /<title[^>]*>/.test(html);
+    if (!hasJsonLd && !hasTitle) {
+      throw new Error('Product information could not be extracted from this page (access blocked by Meesho). Please create the product manually in /admin/products/new using the Meesho price and images seen in your browser.');
+    }
   }
 
   let title = '';

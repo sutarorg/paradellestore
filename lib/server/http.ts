@@ -167,18 +167,52 @@ export async function dispatchAdmin(r: Request, parts: string[], internal = fals
     need(meeshoUrl(rawUrl), 422, 'Use a valid Meesho link like https://www.meesho.com/anarkali/p/614mbf');
     await tx((s) => grants(s, v.id, ['catalogue']));
 
-    // Stage: extraction
+    // Stage: extraction — robust with fallback to minimal draft
     let data: Awaited<ReturnType<typeof scrapeMeesho>>;
     try {
       data = await scrapeMeesho(rawUrl);
+      // Validate that we got meaningful data; if not, treat as blocked
+      if (!data.title || data.title.startsWith('Meesho ') && !data.description && !data.images.length && !data.pricePaise) {
+        console.error(JSON.stringify({ level: 'warn', correlationId: cid, operation: 'importer:scrape', stage: 'empty-data', url: rawUrl.slice(0,100) }));
+        throw new Error('Product information could not be extracted from this page (empty). Enter product details manually.');
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      // Categorize known Meesho errors
-      if (msg.includes('404')) need(false, 404, 'Source product could not be accessed (404). Check the URL or enter product details manually.');
-      if (msg.includes('429')) need(false, 429, 'Source is rate limiting requests. Wait a minute and try again.');
-      if (msg.includes('blocked') || msg.includes('could not be extracted')) need(false, 422, 'Product information could not be extracted from this page. Enter product details manually.');
-      if (msg.includes('Meesho returned')) need(false, 502, `Source product could not be accessed: ${msg} (${cid})`);
-      throw e;
+      console.error(JSON.stringify({ level: 'error', correlationId: cid, operation: 'importer:scrape', stage: 'scrape-failed', message: msg.slice(0,300), url: rawUrl.slice(0,100) }));
+      // Categorize known Meesho errors with actionable messages (never 503)
+      if (msg.includes('404')) need(false, 404, 'Source product not found (404). The Meesho link may be expired or the product removed. Check the URL or create the product manually in /admin/products/new.');
+      if (msg.includes('429')) need(false, 429, 'Source is rate limiting requests (429). Wait a minute and try again, or create the product manually.');
+      if (msg.includes('blocked') || msg.includes('could not be extracted') || msg.includes('empty') || msg.includes('Access Denied') || msg.includes('captcha') || msg.includes('unavailable')) {
+        need(false, 422, 'Product information could not be extracted from this page. Meesho may be blocking automated access or the product is unavailable. Please create the product manually in /admin/products/new and paste the Meesho price/images yourself.');
+      }
+      if (msg.includes('Meesho returned') || msg.includes('HTTP')) need(false, 502, `Source product could not be accessed: ${msg.slice(0,150)}. Verify the URL in your browser, or create the product manually. (${cid})`);
+      // Fallback to minimal draft from URL path if scrape completely fails
+      // This allows admin to still get a draft with sourceUrl prefilled
+      try {
+        const urlObj = new URL(rawUrl);
+        const slugHint = urlObj.pathname.split('/').filter(Boolean)[0] || 'meesho-product';
+        const titleHint = slugHint.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        data = {
+          url: rawUrl,
+          title: titleHint.slice(0, 240) || 'Imported from Meesho',
+          description: `Imported from ${rawUrl}\n\nPlease verify and complete all details: fabric, sizes, pricing, images.`,
+          shortDescription: titleHint.slice(0, 120),
+          pricePaise: null,
+          compareAtPaise: null,
+          images: [],
+          sizes: [],
+          highlights: [],
+          details: {},
+          fabric: '',
+          pattern: '',
+          category: '',
+          colour: '',
+          rawHtml: '',
+        } as any;
+        console.error(JSON.stringify({ level: 'warn', correlationId: cid, operation: 'importer:scrape', stage: 'fallback-minimal-draft', titleHint }));
+      } catch {
+        need(false, 422, `Product import failed: ${msg.slice(0,150)}. Create the product manually in /admin/products/new. (${cid})`);
+      }
     }
 
     if (previewOnly) {
