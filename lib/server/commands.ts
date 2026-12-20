@@ -6,6 +6,7 @@ import { grants } from './auth';
 import { locked, getDraft, saveProduct, adjust } from './catalogue';
 import { refreshRefundState } from './checkout';
 import { tx, first, need, secret, hash, json, audit, uid } from './base';
+import { findOrphanAssets, purgeOrphanAssets } from './media';
 export async function execute(v: Viewer, raw: unknown, key: string) {
   const c = command.parse(raw);
   uid(key);
@@ -47,8 +48,24 @@ export async function execute(v: Viewer, raw: unknown, key: string) {
           const [used] =
             await s`select exists(select from checkout_intents i cross join lateral jsonb_array_elements(i.lines) l where l->>'productId'=${p.id} and i.state in ('opened','paid')) used`;
           need(!used.used, 409, 'Retain this product for purchase history. Archive instead.');
+          // Collect assets before delete — on delete cascade, product_images rows vanish
+          const preAssets = (await s`select a.id::text as id, a.bucket, a.storage_path, a.renditions from shop.product_images i join shop.assets a on a.id=i.asset_id where i.product_id=${p.id}`) as unknown as {
+            id: string;
+            bucket: string;
+            storage_path: string;
+            renditions: Record<string, string> | null;
+          }[];
           await s`delete from products where id=${p.id}`;
           result = { id: p.id, revision: p.revision + 1 };
+          if (preAssets.length) {
+            try {
+              const ids = preAssets.map((a) => a.id);
+              const orphans = await findOrphanAssets(s, ids);
+              if (orphans.length) await purgeOrphanAssets(s, orphans);
+            } catch (e) {
+              console.error('orphan cleanup after product.delete failed', p.id, e);
+            }
+          }
           break;
         }
         case 'product.duplicate': {

@@ -5,7 +5,7 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: '*',
-      allow: ['/', '/api/media/'],
+      allow: ['/', '/api/media/', '/feeds/'],
       disallow: ['/checkout', '/cart', '/order-success', '/wishlist', '/api/', '/signals', '/admin'],
     },
     sitemap: new URL('/sitemap.xml', site).href,

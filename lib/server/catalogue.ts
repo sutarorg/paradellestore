@@ -150,12 +150,21 @@ export async function saveProduct(
       );
     }
   }
+  // Pricing glitch fix: selling_price is exactly what the merchant entered (pricePaise).
+  // It must never be recomputed from costs on publish — costs are for validation only.
+  // Preserve explicit price; if ref exists, we keep draft.pricePaise as authoritative (no silent drift).
+  if (publish) {
+    need(d.pricePaise != null && d.pricePaise > 0, 422, 'Enter an actual selling price.');
+  }
   const id = ref?.id ?? crypto.randomUUID();
   if (ref) {
     await locked(s, 'products', ref);
   } else await s`insert into products(id,title) values(${id},${d.title})`;
   const { variants, images, ...details } = d;
-  await s`update products set title=${d.title},slug=${d.slug || null},sku=${d.sku || null},short_description=${d.shortDescription},description=${d.description},category=${d.category},fabric=${d.attrs.fabric},pattern=${d.attrs.pattern},sleeve_type=${d.attrs.sleeve},neck_style=${d.attrs.neckline},kurti_length=${d.attrs.length},occasion=${d.attrs.occasion},colour=${d.attrs.colour},care_instructions=${d.attrs.care},seo_title=${d.seoTitle},seo_description=${d.seoDescription},source_url=${d.sourceUrl ? meeshoUrl(d.sourceUrl) : null},source_price=${d.sourcePrice ?? d.costs.source},purchase_cost=${d.costs.source},selling_price=${d.pricePaise},compare_at_price=${d.compareAt ?? null},status=${status},is_featured=${!!d.featured},is_bestseller=${!!d.bestseller},published_at=case when ${publish} then coalesce(published_at,now()) else published_at end,details=${json(details)}::text::jsonb,revision=revision+${ref ? 1 : 0},updated_at=now() where id=${id}`;
+  // SEO auto-sync: meta title = product name, meta description = product description.
+  // Ignore draft.seoTitle/seoDescription manual inputs — they are derived to keep Google Merchant in sync.
+  // Store full description; pageMeta will truncate for meta tag length.
+  await s`update products set title=${d.title},slug=${d.slug || null},sku=${d.sku || null},short_description=${d.shortDescription},description=${d.description},category=${d.category},fabric=${d.attrs.fabric},pattern=${d.attrs.pattern},sleeve_type=${d.attrs.sleeve},neck_style=${d.attrs.neckline},kurti_length=${d.attrs.length},occasion=${d.attrs.occasion},colour=${d.attrs.colour},care_instructions=${d.attrs.care},seo_title=${d.title},seo_description=${d.description},source_url=${d.sourceUrl ? meeshoUrl(d.sourceUrl) : null},source_price=${d.sourcePrice ?? d.costs.source},purchase_cost=${d.costs.source},selling_price=${d.pricePaise},compare_at_price=${d.compareAt ?? null},status=${status},is_featured=${!!d.featured},is_bestseller=${!!d.bestseller},published_at=case when ${publish} then coalesce(published_at,now()) else published_at end,details=${json(details)}::text::jsonb,revision=revision+${ref ? 1 : 0},updated_at=now() where id=${id}`;
   const ids = variants.map((v) => uid(v.id));
   need(new Set(ids).size === ids.length, 422, 'Duplicate variants.');
   const old = await s`select * from product_variants where product_id=${id} order by id for update`;
@@ -172,6 +181,8 @@ export async function saveProduct(
       await s`insert into product_variants(id,product_id,sku,size,colour,stock_quantity,is_available,variant_price_override) values(${v.id},${id},${v.sku || null},${v.size},${v.colour || null},0,${v.enabled},${v.priceOverride ?? null})`;
     await adjust(s, v.id, v.stock, 'Catalogue edit', actor);
   }
+  // Capture previous images to detect orphaned assets after replacement
+  const previousImageAssets = await s`select asset_id::text as id from shop.product_images where product_id=${id}`;
   await s`delete from product_images where product_id=${id}`;
   for (const [n, im] of images.entries()) {
     const a = first(
@@ -179,6 +190,22 @@ export async function saveProduct(
       'Upload a permitted product image first.',
     );
     await s`insert into product_images(product_id,asset_id,storage_path,image_order,image_type,alt_text) values(${id},${a.id},${a.storage_path},${n},${a.purpose},${im.alt})`;
+  }
+  // Clean up orphaned product images: if an asset was removed from this product and is no longer
+  // referenced anywhere (product_images or logo), delete it from R2 and DB to prevent leaked storage.
+  const staleIds = (previousImageAssets as unknown as { id: string }[])
+    .map((r) => r.id)
+    .filter((aid) => !images.some((im) => im.id === aid));
+  if (staleIds.length) {
+    try {
+      // Dynamically import to avoid circular dependency
+      const { findOrphanAssets, purgeOrphanAssets } = await import('./media');
+      const orphans = await findOrphanAssets(s, staleIds);
+      if (orphans.length) await purgeOrphanAssets(s, orphans);
+    } catch (e) {
+      // Non-fatal: leaked file will be caught by scheduled cleanup; log for ops
+      console.error('orphan cleanup failed for product', id, e);
+    }
   }
   return first(await s`select id,revision from products where id=${id}`);
 }
