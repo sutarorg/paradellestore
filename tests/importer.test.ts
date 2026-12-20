@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noExplicitAny lint/correctness/noUnusedVariables: test fixtures use any for draft stubs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { meeshoUrl, draftIssues } from '../lib/admin/rules';
