@@ -40,9 +40,9 @@ try {
     .getByRole('button', { name: /Actions for/ })
     .click();
   await dlg.getByRole('link', { name: 'View listing preview' }).click();
-  await expect(p.locator('.ad-preview')).toBeVisible();
-  await p.locator('.ad-editor-nav').getByRole('button', { name: 'Images', exact: true }).click();
-  const picture = p.getByRole('button', { name: 'Preview image 1', exact: true });
+  await expect(p.locator('.ad-review-grid, .ad-preview').first()).toBeVisible();
+  await p.getByRole('button', { name: /Product images/ }).click();
+  const picture = p.getByRole('button', { name: /Preview image 1/ }).first();
   await picture.click();
   await expect(dlg).toBeVisible();
   await p.keyboard.press('Escape');
