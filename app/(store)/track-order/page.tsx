@@ -1,11 +1,8 @@
 import { TrackForm } from '@/components/order';
 import { Crumbs, PageHead, ArrowLink } from '@/components/ui';
-import { pageMeta } from '@/lib/seo';
-export const metadata = pageMeta(
-  'Track Your Order',
-  'Find the latest fulfilment update for your Paradelle order using your checkout mobile number.',
-  '/track-order',
-);
+import { pageMeta, seoData } from '@/lib/seo';
+const seo = seoData['/track-order'];
+export const metadata = pageMeta(seo.title, seo.description, '/track-order', seo.keywords);
 export default function TrackPage() {
   return (
     <div className="frame standard-page">

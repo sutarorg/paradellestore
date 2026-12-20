@@ -8,7 +8,7 @@ import { ProductCard } from '@/components/product-card';
 import { getListing } from '@/lib/gateway';
 import { categories } from '@/lib/content';
 import { parseQuery, queryHref, type Params } from '@/lib/shop';
-import { pageMeta } from '@/lib/seo';
+import { pageMeta, seoData } from '@/lib/seo';
 export const revalidate = 60;
 function titleFor(q: ReturnType<typeof parseQuery>) {
   return q.q
@@ -24,10 +24,17 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const base = parseQuery({ category: q.category, edit: q.edit, page: String(q.page) });
   const listing = await getListing({ category: base.category, edit: base.edit, page: String(base.page) });
   const canonical = queryHref({ ...base, page: listing.page });
+  // Use spec SEO for main PLP and category PLPs
+  if (!q.q && !q.edit && !q.fabric.length && !q.size.length && !q.colour.length && !q.style.length && !q.occasion.length && !q.availability.length && !q.min && !q.max) {
+    const catPath = q.category !== 'all' ? `/kurtis?category=${q.category}` : '/kurtis';
+    const seo = seoData[catPath] ?? seoData['/kurtis'];
+    if (seo) return pageMeta(seo.title, seo.description, canonical, seo.keywords, false);
+  }
   return pageMeta(
     `${titleFor(q)} for Women`,
     'Explore women’s Kurtis by fabric, size, colour and silhouette. Find cotton, rayon, straight and Anarkali styles in the Paradelle collection.',
     canonical,
+    undefined,
     !!q.q,
   );
 }

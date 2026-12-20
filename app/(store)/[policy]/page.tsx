@@ -5,7 +5,7 @@ import { DevicePrivacy } from '@/components/device-shopping';
 import { policies } from '@/lib/policies';
 import { policyLinks } from '@/lib/content';
 import { getSettings } from '@/lib/gateway';
-import { pageMeta } from '@/lib/seo';
+import { pageMeta, seoData } from '@/lib/seo';
 export const dynamicParams = false;
 export const revalidate = 60;
 export function generateStaticParams() {
@@ -14,6 +14,8 @@ export function generateStaticParams() {
 type Props = { params: Promise<{ policy: string }> };
 export async function generateMetadata({ params }: Props) {
   const { policy } = await params;
+  const seo = seoData[`/${policy}`];
+  if (seo) return pageMeta(seo.title, seo.description, `/${policy}`, seo.keywords);
   const p = policies[policy];
   return p ? pageMeta(p.title, p.lead, `/${policy}`) : {};
 }
