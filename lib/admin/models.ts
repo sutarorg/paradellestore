@@ -395,7 +395,14 @@ export const settings = z.object({
     shipping: amt.nullable(),
     freeFrom: amt.nullable(),
     gst: z.int().min(0).max(10000),
-    pins: z.array(z.string().regex(/^[1-9]\d{5}$/)).max(10000),
+    pins: z
+      .array(z.string().regex(/^(?:all|[1-9]\d{5})$/i))
+      .max(10000)
+      .transform((arr) => {
+        const lower = arr.map((s) => s.trim().toLowerCase());
+        if (lower.includes('all')) return ['all'];
+        return [...new Set(lower)];
+      }),
   }),
   social: z.object({ instagram: short, facebook: short, pinterest: short }),
   policies: z.record(z.string(), z.array(policyBlock)),

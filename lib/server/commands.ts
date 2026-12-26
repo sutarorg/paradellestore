@@ -176,7 +176,9 @@ export async function execute(v: Viewer, raw: unknown, key: string) {
             await s`update profiles set full_name=${p.name},updated_at=now() where id=${v.id}`;
           } else if (c.section === 'delivery') {
             const d = settings.shape.delivery.parse(value);
-            await s`update store_settings set shipping_paise=${d.shipping},free_from_paise=${d.freeFrom},shipping_gst_bps=${d.gst},serviceable_pins=${s.array([...new Set(d.pins)])}::text[]`;
+            const normalized = d.pins.map((p: string) => p.toLowerCase());
+            const toStore = normalized.includes('all') ? ['all'] : [...new Set(normalized)];
+            await s`update store_settings set shipping_paise=${d.shipping},free_from_paise=${d.freeFrom},shipping_gst_bps=${d.gst},serviceable_pins=${s.array(toStore)}::text[]`;
           } else {
             if (c.section === 'identity') {
               const p = settings.shape.identity.parse(value);

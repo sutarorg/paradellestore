@@ -87,8 +87,10 @@ export const gatewayReady = () =>
 const unavailable = 'Availability or pricing has changed. Review your bag.';
 async function price(s: Tx, b: Input, exclude: string | null) {
   const cfg = first(await s`select * from store_settings where singleton for share`);
+  const pins: string[] = (cfg.serviceable_pins as unknown as string[]) ?? [];
+  const allowAll = pins.some((p) => String(p).toLowerCase() === 'all');
   need(
-    cfg.shipping_paise != null && cfg.serviceable_pins.includes(b.address.pin),
+    cfg.shipping_paise != null && (allowAll || pins.includes(b.address.pin)),
     422,
     'Delivery is not configured for this PIN.',
   );
