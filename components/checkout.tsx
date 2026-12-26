@@ -151,6 +151,21 @@ function CheckoutForm({ settings }: { settings: CheckoutSettings }) {
             );
             saveAddress(save ? a : null);
             requestAnimationFrame(() => quotePanel.current?.focus());
+            // Directly proceed to Razorpay checkout as per new Checkout CTA
+            const payRes = await startPayment(r.value.id);
+            if (!payRes.ok) {
+              setFeedback(payRes.message);
+              return;
+            }
+            await rememberCheckout(r.value.id, fingerprint(d.cart));
+            const checkoutMsg = await openCheckout(payRes.value, () =>
+              measure(
+                'add_payment_info',
+                d.cart.map((l) => ({ item_id: l.variantId, quantity: l.quantity })),
+                r.value.totalPaise / 100,
+              ),
+            );
+            if (checkoutMsg) setFeedback(checkoutMsg);
           } catch {
             setFeedback('Your total could not be confirmed. Please try again.');
           } finally {
@@ -299,7 +314,7 @@ function CheckoutForm({ settings }: { settings: CheckoutSettings }) {
         </label>
         {settings.checkoutEnabled ? (
           <button type="submit" className="btn btn-dark" disabled={busy}>
-            {busy ? 'Please wait…' : 'Review final total'}
+            {busy ? 'Please wait…' : 'Checkout'}
             <ArrowRight size={16} />
           </button>
         ) : (

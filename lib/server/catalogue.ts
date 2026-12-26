@@ -137,20 +137,7 @@ export async function saveProduct(
       await s`select 1 from (select l.product_id from order_items l join orders o on o.id=l.order_id where o.payment_status in ('paid','partially-refunded') and o.created_at>now()-interval '90 days' group by l.product_id order by sum(l.quantity) desc,l.product_id limit 10) best where best.product_id=${ref.id}`;
     need(proof.length, 422, 'No qualifying bestseller sales in the last 90 days.');
   }
-  if (publish) {
-    const calc = commercePrice(d.costs);
-    // Only enforce cost-base check when pricing is actually configured (commercePrice ok).
-    // Wizard no longer forces cost entry, so blank costs should not block publishing.
-    if (calc.ok) {
-      need(
-        d.pricePaise &&
-          d.pricePaise >= calc.min &&
-          d.variants.every((v) => v.priceOverride == null || v.priceOverride >= calc.min),
-        422,
-        'Selling prices must cover the verified cost base.',
-      );
-    }
-  }
+  // Merchant cost-base review removed: admin pricing is authoritative
   // Pricing glitch fix: selling_price is exactly what the merchant entered (pricePaise).
   // It must never be recomputed from costs on publish — costs are for validation only.
   // Preserve explicit price; if ref exists, we keep draft.pricePaise as authoritative (no silent drift).
