@@ -185,11 +185,6 @@ export function ProductWizard({
   const uploadPending = useCallback(async (onlyFailed = false) => {
     const targets = pendingImages.filter((p) => (onlyFailed ? p.status === 'failed' : p.status === 'pending' || p.status === 'failed'));
     if (!targets.length) return;
-    if (!draft.imageRights) {
-      setIssues(['Confirm image rights before uploading.']);
-      setIssueStep({ 'Image rights': 2 });
-      return;
-    }
     setUploading(true);
     setIssues([]);
     const t0 = performance.now();
@@ -254,7 +249,7 @@ export function ProductWizard({
     // Log timing for measurement (p50/p95 can be aggregated externally)
     console.log(JSON.stringify({ metric: 'image-upload', count: targets.length, successful: successful.length, durationMs: Math.round(t1 - t0) }));
     setUploading(false);
-  }, [pendingImages, draft.imageRights, draft.title]);
+  }, [pendingImages, draft.title]);
 
   const removePending = useCallback((localId: string) => {
     const p = pendingImages.find((x) => x.localId === localId);
@@ -576,11 +571,6 @@ export function ProductWizard({
         {/* STEP 2 — Product images */}
         {step === 2 && (
           <div className="ad-stack">
-            <label className="ad-check">
-              <input type="checkbox" checked={draft.imageRights} onChange={(e) => patchDraft({ imageRights: e.target.checked })} />
-              The business has the right to use these images.
-            </label>
-
             <section
               aria-label="Image drop zone"
               className={`ad-drop ${dragOver ? 'ad-drop-over' : ''}`}
@@ -689,7 +679,7 @@ export function ProductWizard({
             )}
 
             {!draft.images.length && !pendingImages.length && (
-              <InfoBox>No product images yet. Add at least one rights-cleared image with alt text before publishing.</InfoBox>
+              <InfoBox>No product images yet. Add at least one image with alt text before publishing.</InfoBox>
             )}
             {zoom && (
               <Modal title="Image preview" mode="gallery" close={() => setZoom(null)}>

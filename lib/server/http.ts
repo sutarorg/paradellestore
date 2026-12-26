@@ -359,7 +359,6 @@ export async function dispatchAdmin(r: Request, parts: string[], internal = fals
       headers: { 'content-type': r.headers.get('content-type') || '' },
     }).formData();
     const purpose = z.enum(['product', 'logo']).parse(form.get('purpose'));
-    need(form.get('rights') === 'confirmed', 422, 'Image rights required.');
     await tx((s) =>
       grants(s, v.id, [purpose === 'logo' ? 'settings' : 'catalogue']),
     );
