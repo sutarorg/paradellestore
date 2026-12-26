@@ -22,7 +22,8 @@ export async function publicSettings() {
       businessName: cfg.contact.businessName || null,
       businessAddress: cfg.contact.address || null,
       registration: cfg.contact.registration || null,
-      flatShippingPaise: r.shipping_paise ?? 4900,
+      flatShippingPaise:
+        r.shipping_paise != null ? r.shipping_paise : (cfg.pricing.shipping != null ? cfg.pricing.shipping : 0),
       freeShippingFromPaise: r.free_from_paise,
       checkoutEnabled: gatewayReady(),
       trackingEnabled: !!process.env.APP_HMAC_SECRET,

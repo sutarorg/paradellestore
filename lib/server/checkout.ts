@@ -88,9 +88,9 @@ const unavailable = 'Availability or pricing has changed. Review your bag.';
 async function price(s: Tx, b: Input, exclude: string | null) {
   const cfg = first(await s`select * from store_settings where singleton for share`);
   const pins: string[] = (cfg.serviceable_pins as unknown as string[]) ?? [];
-  const allowAll = pins.some((p) => String(p).toLowerCase() === 'all');
+  const allowAll = pins.length === 0 || pins.some((p) => String(p).toLowerCase() === 'all');
   need(
-    cfg.shipping_paise != null && (allowAll || pins.includes(b.address.pin)),
+    (cfg.shipping_paise != null || allowAll) && (allowAll || pins.includes(b.address.pin)),
     422,
     'Delivery is not configured for this PIN.',
   );
@@ -148,7 +148,7 @@ async function price(s: Tx, b: Input, exclude: string | null) {
     couponId = c.id;
   }
   const shipping =
-    cfg.free_from_paise != null && subtotal - discount >= cfg.free_from_paise ? 0 : cfg.shipping_paise;
+    cfg.free_from_paise != null && subtotal - discount >= cfg.free_from_paise ? 0 : (cfg.shipping_paise ?? 0);
   const total = subtotal - discount + shipping;
   need(
     total >= 100 && total <= 100000000 && Number.isSafeInteger(total),

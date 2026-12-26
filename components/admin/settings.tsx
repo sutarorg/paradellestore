@@ -171,7 +171,7 @@ export function Preferences({ data }: { data: Read<{ value: AdminSettings; revis
               <Field
                 wide
                 label="Serviceable Indian PIN codes"
-                hint="Enter one confirmed PIN per line, or enter all to allow every Indian PIN code. Empty coverage disables checkout."
+                hint="Enter one confirmed PIN per line, or enter all to allow every Indian PIN code. Empty allows all PIN codes across India."
                 type="textarea"
                 value={s.delivery.pins.join('\n')}
                 onChange={(value) => patch('delivery', { pins: value.split(/[\s,]/).filter(Boolean) })}

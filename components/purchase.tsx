@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Ruler, ShoppingBag } from 'lucide-react';
-import { addToBag, markViewed } from '@/lib/device';
+import { addToBag, markViewed, useDevice } from '@/lib/device';
 import type { Product } from '@/lib/contracts';
 import { money } from '@/lib/shop';
 import { WishButton } from './wish-button';
@@ -17,9 +17,14 @@ export function Purchase({
   const [notice, setNotice] = useState('');
   const [added, setAdded] = useState(false);
   const sizes = useRef<HTMLFieldSetElement>(null);
+  const device = useDevice();
   const one = p.variants.length === 1 && !p.variants[0].size;
   const chosen = one ? p.variants[0] : p.variants.find((v) => v.id === choice);
   const sold = !p.variants.some((v) => v.stock > 0);
+  const inCart = chosen
+    ? device.cart.some((c) => c.slug === p.slug && c.variantId === chosen.id)
+    : false;
+  const showViewCart = added || inCart;
   useEffect(() => {
     markViewed(p.slug);
   }, [p.slug]);
@@ -71,17 +76,19 @@ export function Purchase({
         </p>
       )}
       <div className="purchase-bar">
-        <button type="button" disabled={sold} className="btn btn-dark buy-btn" onClick={add}>
-          <ShoppingBag size={17} />
-          {sold ? 'Out of stock' : 'Add to bag'}
-          {!sold && <span>— {money(chosen?.pricePaise ?? p.pricePaise)}</span>}
-        </button>
+        {showViewCart && !sold ? (
+          <Link href="/cart" className="btn btn-dark buy-btn">
+            <ShoppingBag size={17} />
+            VIEW CART
+            <ArrowRight size={16} />
+          </Link>
+        ) : (
+          <button type="button" disabled={sold} className="btn btn-dark buy-btn" onClick={add}>
+            <ShoppingBag size={17} />
+            {sold ? 'Out of stock' : 'ADD TO BAG'}
+          </button>
+        )}
       </div>
-      {added && (
-        <Link href="/cart" className="added-link">
-          Added to your bag · View bag <ArrowRight size={15} />
-        </Link>
-      )}
       <WishButton slug={p.slug} name={p.name} full />
       {guide && (
         <Modal title="Size guide" close={() => setGuide(false)} mode="sheet">
