@@ -1,6 +1,6 @@
 'use client';
 import { GarmentImage as Image } from './garment-image';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
 import type { Product } from '@/lib/contracts';
 import { Modal } from './modal';
@@ -10,6 +10,16 @@ export function Gallery({ images }: { images: Product['images'] }) {
   const touch = useRef<{ x: number; y: number } | null>(null);
   const photo = images[index];
   const move = (dir: number) => setIndex((v) => (v + dir + images.length) % images.length);
+  // Preload all gallery images on mount so preview switching is instant
+  useEffect(() => {
+    for (const p of images) {
+      const img = new window.Image();
+      img.src = `${p.src}?w=960`;
+      // Also prime the direct src for cache
+      const img2 = new window.Image();
+      img2.src = p.src;
+    }
+  }, [images]);
   const touchEvents = {
     onTouchStart: (e: React.TouchEvent) => {
       touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -35,7 +45,7 @@ export function Gallery({ images }: { images: Product['images'] }) {
             className={i === index ? 'active' : ''}
             onClick={() => setIndex(i)}
           >
-            <Image src={p.src} alt="" fill sizes="70px" />
+            <Image src={p.src} alt="" fill sizes="70px" loading="eager" fetchPriority={i === 0 ? 'high' : 'low'} />
           </button>
         ))}
       </fieldset>
@@ -47,6 +57,7 @@ export function Gallery({ images }: { images: Product['images'] }) {
           sizes="(max-width:767px) 77vw, 46vw"
           loading="eager"
           fetchPriority="high"
+          priority={index === 0}
         />
         <button
           type="button"
