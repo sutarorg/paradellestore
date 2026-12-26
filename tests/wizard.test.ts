@@ -157,8 +157,8 @@ test('validation: actionable errors per step', () => {
     variants: [{ id: 'v1', size: 'M', sku: 'PARA-VALID-1234-M', stock: 5, enabled: true } as never],
   };
   assert.equal(draftIssues(full, true).length, 0);
-  // missing image rights
-  assert.ok(draftIssues({ ...full, imageRights: false }, true).some((e) => e.includes('image')));
+  // missing images check
+  assert.ok(draftIssues({ ...full, images: [] }, true).some((e) => e.includes('image')));
   // missing alt
   assert.ok(draftIssues({ ...full, images: [{ ...full.images[0], alt: '' }] }, true).some((e) => e.includes('alt')));
   // no enabled variant

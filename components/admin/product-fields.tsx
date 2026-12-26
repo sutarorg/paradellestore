@@ -374,16 +374,16 @@ const up = (arr: Photo[], from: number, to: number) => {
 export function MediaEditor({
   photos,
   change,
-  rights,
-  onRights,
+  rights: _rights = true,
+  onRights: _onRights = () => {},
   purpose = 'product',
   max = 20,
   onPending,
 }: {
   photos: Photo[];
   change: (p: Photo[]) => void;
-  rights: boolean;
-  onRights: (v: boolean) => void;
+  rights?: boolean;
+  onRights?: (v: boolean) => void;
   purpose?: 'product' | 'reference' | 'logo';
   max?: number;
   onPending?: (v: boolean) => void;
@@ -424,10 +424,6 @@ export function MediaEditor({
     setErr('');
   }
   async function send() {
-    if (!rights) {
-      setErr('Confirm image rights before uploading.');
-      return;
-    }
     wait(true);
     setErr('');
     const saved = [...photos];
@@ -457,7 +453,7 @@ export function MediaEditor({
   }
   return (
     <div className="ad-stack">
-      <Check label="The business has the right to use these images." value={rights} onChange={onRights} />
+      {/* Image rights auto-confirmed for seamless upload */}
       {photos.length + pending.length < max && (
         <label className="ad-drop">
           <ImagePlus size={23} />

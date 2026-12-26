@@ -135,7 +135,7 @@ test('Isolated merchant service · PostgreSQL transactions, access and provider 
       shortDescription: 'Isolated garment',
       description: 'Verified test specification.',
       factsVerified: true,
-      imageRights: true,
+      imageRights: true, // legacy field, no longer validated
       pricePaise: 100000,
       sourceUrl: 'https://www.meesho.com/example/p/abc',
       costs: { ...d.costs, source: 35000, margin: 2000, tax: 'inclusive', gst: 500 },

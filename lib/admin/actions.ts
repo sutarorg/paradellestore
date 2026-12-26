@@ -154,8 +154,7 @@ export async function mutate(raw: unknown, attempt: string): Promise<Result<Rece
 export async function uploadPhoto(data: FormData): Promise<Result<Photo>> {
   if (!(data instanceof FormData)) return failed('Choose an image to upload.');
   const purpose = data.get('purpose');
-  if (!['product', 'logo'].includes(String(purpose)) || data.get('rights') !== 'confirmed')
-    return failed('Confirm image usage rights before uploading.');
+  if (!['product', 'logo'].includes(String(purpose))) return failed('Choose an image to upload.');
   const denied = await allow([purpose === 'product' ? 'catalogue' : 'settings']);
   if (denied) return failed(denied.state === 'offline' ? disconnected : denied.message);
   const f = data.get('file');

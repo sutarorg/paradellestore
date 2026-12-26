@@ -54,8 +54,8 @@ export function draftIssues(d: Draft, publish: boolean) {
       errs.push('Add the slug, category, SKU and both descriptions.');
     if (!d.attrs.fabric.trim() || !d.attrs.colour.trim()) errs.push('Confirm the fabric and colour.');
     if (!d.factsVerified) errs.push('Verify the garment specifications before publication.');
-    if (!d.images.length || !d.imageRights || d.images.some((i) => !i.alt.trim()))
-      errs.push('Add a rights-cleared main image and descriptive alt text for every image.');
+    if (!d.images.length || d.images.some((i) => !i.alt.trim()))
+      errs.push('Add a main image and descriptive alt text for every image.');
     if (!d.pricePaise || d.pricePaise < 1) errs.push('Enter an actual selling price.');
     if (
       !d.variants.some((v) => v.enabled) ||
