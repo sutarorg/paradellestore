@@ -108,7 +108,7 @@ async function price(s: Tx, b: Input, exclude: string | null) {
     const unit = v.variant_price_override ?? v.selling_price;
     const costs = costSchema.parse(v.details.costs);
     const cal = commercePrice(costs);
-    need(cal.ok && unit >= cal.min, 409, 'The selling price needs merchant review.');
+    // Merchant review removed: admin pricing is authoritative, no min-price gate
     subtotal += unit * l.quantity;
     items.push(
       line.parse({
@@ -126,8 +126,8 @@ async function price(s: Tx, b: Input, exclude: string | null) {
         sourcePrice: v.source_price,
         sourceUrl: v.source_url,
         category: v.category,
-        gst: costs.tax === 'inclusive' ? costs.gst : 0,
-        variableCost: Math.round(unit / (1 + cal.t)) - contribution(unit, cal).amount,
+        gst: costs.tax === 'inclusive' ? (costs.gst ?? 0) : 0,
+        variableCost: cal.ok ? Math.round(unit / (1 + cal.t)) - contribution(unit, cal).amount : null,
       }),
     );
   }
