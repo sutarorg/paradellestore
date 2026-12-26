@@ -116,7 +116,7 @@ export function ProductWizard({
   const handleTitleChange = useCallback((title: string) => {
     setDirty(true);
     setDraft((prev) => {
-      const next: Draft = { ...prev, title, factsVerified: false, seoTitle: title };
+      const next: Draft = { ...prev, title, seoTitle: title };
       if (!slugEdited) next.slug = slugify(title);
       if (!skuEdited && !prev.sku) next.sku = generateProductSKU(title);
       // Update pending image alts that are still default/empty to use new title
@@ -477,13 +477,13 @@ export function ProductWizard({
               <Field
                 label="Fabric"
                 value={draft.attrs.fabric}
-                onChange={(fabric) => patchDraft({ attrs: { ...draft.attrs, fabric }, factsVerified: false })}
+                onChange={(fabric) => patchDraft({ attrs: { ...draft.attrs, fabric } })}
                 placeholder="e.g. Rayon, Cotton"
               />
               <Field
                 label="Colour"
                 value={draft.attrs.colour}
-                onChange={(colour) => patchDraft({ attrs: { ...draft.attrs, colour }, factsVerified: false })}
+                onChange={(colour) => patchDraft({ attrs: { ...draft.attrs, colour } })}
                 placeholder="e.g. Maroon, Ivory"
               />
               <Field
@@ -548,7 +548,7 @@ export function ProductWizard({
                     label={attrNames[k]}
                     type={['care', 'measurements', 'specifications'].includes(k) ? 'textarea' : 'text'}
                     value={draft.attrs[k]}
-                    onChange={(v) => patchDraft({ attrs: { ...draft.attrs, [k]: v }, factsVerified: false })}
+                    onChange={(v) => patchDraft({ attrs: { ...draft.attrs, [k]: v } })}
                   />
                 ))}
                 <label className="ad-check">
@@ -559,10 +559,7 @@ export function ProductWizard({
                   <input type="checkbox" checked={!!draft.bestseller} onChange={(e) => patchDraft({ bestseller: e.target.checked })} />
                   Bestseller — supported by sales
                 </label>
-                <label className="ad-check" style={{ gridColumn: '1 / -1' }}>
-                  <input type="checkbox" checked={draft.factsVerified} onChange={(e) => patchDraft({ factsVerified: e.target.checked })} />
-                  I have checked listing and specifications against authorised source.
-                </label>
+                {/* factsVerified auto-confirmed — checkbox removed per owner request */}
               </div>
             </details>
           </div>

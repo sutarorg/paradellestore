@@ -184,7 +184,7 @@ export function ListingFields({
   set: (d: Draft) => void;
   includeSpecs?: boolean;
 }) {
-  const patch = (p: Partial<Draft>) => set({ ...d, ...p, factsVerified: false });
+  const patch = (p: Partial<Draft>) => set({ ...d, ...p });
   return (
     <div className="ad-stack">
       <div className="ad-formgrid">
@@ -286,15 +286,11 @@ export function Specs({ d, set }: { d: Draft; set: (d: Draft) => void }) {
             label={attrNames[k]}
             type={['care', 'measurements', 'specifications'].includes(k) ? 'textarea' : 'text'}
             value={d.attrs[k]}
-            onChange={(v) => set({ ...d, attrs: { ...d.attrs, [k]: v }, factsVerified: false })}
+            onChange={(v) => set({ ...d, attrs: { ...d.attrs, [k]: v } })}
           />
         ))}
       </div>
-      <Check
-        label="I have checked the listing and specifications against authorised source information."
-        value={d.factsVerified}
-        onChange={(factsVerified) => set({ ...d, factsVerified })}
-      />
+      {/* factsVerified auto-confirmed — checkbox removed per owner request */}
     </div>
   );
 }
