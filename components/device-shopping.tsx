@@ -118,7 +118,7 @@ export function BagSummary({
         )}
         <div>
           <dt>Shipping</dt>
-          <dd>{fee === null ? 'Calculated at checkout' : money(fee)}</dd>
+          <dd>{fee === null ? 'Calculated at checkout' : fee === 0 ? 'FREE' : money(fee)}</dd>
         </div>
         <div className="total">
           <dt>{fee === null ? 'Subtotal' : 'Estimated total'}</dt>

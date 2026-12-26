@@ -319,7 +319,7 @@ function CheckoutForm({ settings }: { settings: CheckoutSettings }) {
             </div>
             <div>
               <dt>Shipping</dt>
-              <dd>{money(quote.shippingPaise)}</dd>
+              <dd>{quote.shippingPaise === 0 ? 'FREE' : money(quote.shippingPaise)}</dd>
             </div>
             {quote.discountPaise > 0 && (
               <div>
